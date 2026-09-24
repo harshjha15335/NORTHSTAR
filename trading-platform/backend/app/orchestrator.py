@@ -1,0 +1,276 @@
+from datetime import UTC, datetime
+from uuid import uuid4
+
+from . import database as db
+from .agents import DecisionAgent, MockAIProvider, XAIProvider
+from .config import settings
+from .market_data import MarketScanner, market_provider
+from .quant import QuantEngine
+from .research import (
+    FundamentalAnalysisAgent,
+    NewsAnalysisAgent,
+    PortfolioRiskAgent,
+    TechnicalAnalysisAgent,
+    research_provider,
+)
+from .schemas import StrategyConfig, now
+from .services import ExecutionService, audit, record
+
+
+class Runtime:
+    def __init__(self):
+        self.market = market_provider(settings.data_mode)
+        self.research = research_provider(settings.data_mode)
+        self.ai = None
+        self.execution = ExecutionService(self.market)
+
+    def analyze_symbol(self, symbol, cycle_id=None, manual=True):
+        """Run and persist the complete research/decision path without broker execution."""
+        cycle_id = cycle_id or str(uuid4())
+        with db.Session() as session:
+            strategy = session.get(db.StrategyConfig, 1)
+            config = StrategyConfig.model_validate(strategy.config)
+            if symbol not in config.universe:
+                raise ValueError("Symbol is not in the configured NSE allowlist")
+            portfolio, positions = self.execution.ledger.portfolio(session, self.market)
+        with db.transaction() as session:
+            audit(
+                session,
+                "MANUAL_ANALYSIS_STARTED" if manual else "RESEARCH_STARTED",
+                f"Research pipeline started for {symbol}",
+                cycle_id,
+                symbol=symbol,
+            )
+        try:
+            quote = self.market.quote(symbol)
+            age_seconds = max(0, (now() - quote.market_timestamp).total_seconds())
+            if age_seconds > config.maximum_market_data_age:
+                raise ValueError("Market observation is stale")
+            fundamental = FundamentalAnalysisAgent().analyze(symbol, self.research)
+            news = NewsAnalysisAgent().analyze(symbol, self.research)
+            technical = TechnicalAnalysisAgent().analyze(symbol, self.market)
+            quant = QuantEngine().backtest(self.market.history(symbol))
+            portfolio_risk = PortfolioRiskAgent().analyze(portfolio, positions)
+            sources = list(fundamental["sources"])
+            sources.extend(
+                {
+                    "id": story.get("id") or f"news-{symbol}-{index}",
+                    "source": story["source"],
+                    "publisher": story.get("publisher"),
+                    "provider": story.get("provider"),
+                    "source_reference": story.get("source_reference"),
+                    "published_at": story["published_at"],
+                    "retrieved_at": story["retrieved_at"],
+                }
+                for index, story in enumerate(news["stories"])
+            )
+            source_ids = [source["id"] for source in sources]
+            if len(source_ids) != len(set(source_ids)) or not all(source_ids):
+                raise ValueError("Research contains missing or duplicate source identifiers")
+            generated_at = now()
+            for source in sources:
+                retrieved = datetime.fromisoformat(str(source["retrieved_at"]).replace("Z", "+00:00"))
+                if retrieved.tzinfo is None:
+                    retrieved = retrieved.replace(tzinfo=UTC)
+                if retrieved > generated_at:
+                    raise ValueError("Research source has an invalid future retrieval timestamp")
+                source["age_seconds"] = max(0, int((generated_at - retrieved).total_seconds()))
+            evidence = {
+                "cycle_id": cycle_id,
+                "symbol": symbol,
+                "quote": quote.model_dump(mode="json"),
+                "data_freshness": {
+                    "market_timestamp": quote.market_timestamp.isoformat(),
+                    "market_age_seconds": age_seconds,
+                    "analysis_generated_at": generated_at.isoformat(),
+                },
+                "source_ids": source_ids,
+                "held": any(p["symbol"] == symbol for p in positions),
+                "positions": positions,
+                "portfolio": portfolio,
+                "fundamental": fundamental,
+                "news": news,
+                "technical": technical,
+                "quant": quant,
+                "portfolio_risk": portfolio_risk,
+            }
+            provider = self.ai or (
+                XAIProvider() if config.llm_provider == "xai" else MockAIProvider()
+            )
+            with db.transaction() as session:
+                if config.llm_provider == "xai":
+                    audit(session, "XAI_REQUEST_STARTED", "Structured xAI decision requested", cycle_id, symbol=symbol)
+            proposal = DecisionAgent().decide(provider, evidence)
+            bundle = {
+                "symbol": symbol,
+                "timestamp": generated_at.isoformat(),
+                "generated_at": generated_at.isoformat(),
+                "mock": bool(quote.mock),
+                "data_freshness": evidence["data_freshness"],
+                "fundamental": fundamental,
+                "technical": technical,
+                "news": news,
+                "quant": quant,
+                "portfolio_risk": portfolio_risk,
+                "decision": proposal.model_dump(mode="json"),
+                "sources": sources,
+            }
+            with db.transaction() as session:
+                for model, result, event_name in [
+                    (db.FundamentalAnalysis, fundamental, "FUNDAMENTAL_ANALYSIS_COMPLETED"),
+                    (db.TechnicalAnalysis, technical, "TECHNICAL_ANALYSIS_COMPLETED"),
+                    (db.NewsAnalysis, news, "NEWS_ANALYSIS_COMPLETED"),
+                    (db.QuantAnalysis, quant, "QUANT_ANALYSIS_COMPLETED"),
+                    (db.PortfolioRiskAnalysis, portfolio_risk, "PORTFOLIO_RISK_COMPLETED"),
+                ]:
+                    record(session, model, {"symbol": symbol, **result})
+                    audit(session, event_name, f"{symbol} analysis completed", cycle_id, symbol=symbol)
+                record(session, db.ResearchSnapshot, bundle)
+                record(
+                    session,
+                    db.TradeProposal,
+                    proposal.model_dump(mode="json"),
+                    key=proposal.proposal_id,
+                    status="ANALYSIS_ONLY" if manual else (
+                        "PROPOSED" if proposal.action in ("BUY", "SELL") else proposal.action
+                    ),
+                )
+                if config.llm_provider == "xai":
+                    audit(session, "XAI_RESPONSE_RECEIVED", "Validated structured xAI decision", cycle_id, proposal.proposal_id, symbol)
+                audit(
+                    session,
+                    "MANUAL_ANALYSIS_COMPLETED" if manual else "AI_DECISION_RECEIVED",
+                    f"{symbol}: {proposal.action}; no order executed" if manual else f"{symbol}: {proposal.action}",
+                    cycle_id,
+                    proposal.proposal_id,
+                    symbol,
+                )
+            return bundle, proposal
+        except Exception as error:
+            with db.transaction() as session:
+                event = "XAI_RESPONSE_INVALID" if config.llm_provider == "xai" else "AI_DECISION_INVALID"
+                audit(session, event, f"Analysis failed closed ({type(error).__name__})", cycle_id, symbol=symbol)
+            raise
+
+    def run_agent_cycle(self, cycle_id=None):
+        cycle_id = cycle_id or str(uuid4())
+        with db.transaction() as session:
+            strategy = session.get(db.StrategyConfig, 1)
+            if strategy.cycle_active:
+                raise ValueError(
+                    "Another cycle is already active; recovery is required after an unclean shutdown"
+                )
+            if session.get(db.AgentCycle, cycle_id):
+                raise ValueError("Duplicate cycle identifier")
+            if strategy.kill_switch:
+                raise ValueError("Global kill switch is enabled")
+            config = StrategyConfig.model_validate(strategy.config)
+            if config.mode == "AUTONOMOUS":
+                raise ValueError("Live autonomous mode unavailable in this paper release")
+            strategy.cycle_active = 1
+            record(session, db.AgentCycle, {"status": "RUNNING"}, key=cycle_id)
+            audit(
+                session,
+                "AGENT_CYCLE_STARTED",
+                "Research cycle acquired persistent execution lock",
+                cycle_id,
+            )
+            portfolio, positions = self.execution.ledger.portfolio(session, self.market)
+            record(session, db.PortfolioSnapshot, portfolio)
+        outcomes = []
+        failure = None
+        try:
+            with db.transaction() as session:
+                audit(
+                    session,
+                    "MARKET_SCAN_STARTED",
+                    f"Scanning {len(config.universe)} configured NSE equities",
+                    cycle_id,
+                )
+            candidates = MarketScanner().scan(config.universe, self.market)
+            with db.transaction() as session:
+                audit(
+                    session,
+                    "MARKET_SCAN_COMPLETED",
+                    f"{len(candidates)} research candidates ranked",
+                    cycle_id,
+                    metadata={"queue": candidates},
+                )
+            for candidate in candidates:
+                symbol = candidate["symbol"]
+                with db.transaction() as session:
+                    if session.get(db.StrategyConfig, 1).kill_switch:
+                        outcomes.append({"symbol": symbol, "status": "STOPPED"})
+                        break
+                    audit(
+                        session,
+                        "RESEARCH_STARTED",
+                        f"Researching {symbol} with labelled MOCK data",
+                        cycle_id,
+                        symbol=symbol,
+                    )
+                try:
+                    _, proposal = self.analyze_symbol(symbol, cycle_id=cycle_id, manual=False)
+                    outcome = (
+                        self.execution.execute(proposal.proposal_id)
+                        if proposal.action in ("BUY", "SELL")
+                        else {"status": proposal.action}
+                    )
+                    outcomes.append(
+                        {
+                            "symbol": symbol,
+                            "proposal_id": proposal.proposal_id,
+                            **outcome,
+                        }
+                    )
+                except Exception as error:
+                    with db.transaction() as session:
+                        audit(
+                            session,
+                            "AI_DECISION_INVALID",
+                            f"No trade: research/decision failed ({type(error).__name__})",
+                            cycle_id,
+                            symbol=symbol,
+                        )
+                    outcomes.append(
+                        {
+                            "symbol": symbol,
+                            "status": "NO_ACTION",
+                            "reason": "Incomplete or invalid evidence; no order sent",
+                        }
+                    )
+        except Exception as error:
+            failure = type(error).__name__
+        finally:
+            with db.transaction() as session:
+                strategy = session.get(db.StrategyConfig, 1)
+                strategy.cycle_active = 0
+                cycle = session.get(db.AgentCycle, cycle_id)
+                cycle.data = {
+                    "status": "FAILED" if failure else "COMPLETED",
+                    "outcomes": outcomes,
+                    "error": failure,
+                }
+                try:
+                    portfolio, _ = self.execution.ledger.portfolio(session, self.market)
+                    record(session, db.PortfolioSnapshot, portfolio)
+                except Exception:
+                    failure = failure or "MarketDataUnavailable"
+                    cycle.data = {**cycle.data, "status": "FAILED", "error": failure}
+                audit(
+                    session,
+                    "SYSTEM_ERROR" if failure else "AGENT_CYCLE_COMPLETED",
+                    "Cycle failed closed"
+                    if failure
+                    else "Research cycle complete; positions reconciled",
+                    cycle_id,
+                )
+        return {
+            "cycle_id": cycle_id,
+            "status": "FAILED" if failure else "COMPLETED",
+            "outcomes": outcomes,
+            "error": failure,
+        }
+
+
+runtime = Runtime()

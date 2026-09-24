@@ -1,0 +1,19 @@
+{
+  "name": "nse-research-terminal",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "node scripts/dev.mjs",
+    "build": "npm --prefix frontend run build",
+    "test": "node scripts/test.mjs",
+    "test:ui": "playwright test",
+    "test:ui:update": "playwright test tests/visual.spec.ts --update-snapshots",
+    "test:qa": "npm test && playwright test",
+    "benchmark": "backend\\.venv\\Scripts\\python.exe scripts/performance-baseline.py"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.13.0",
+    "@playwright/test": "^1.63.0"
+  }
+}

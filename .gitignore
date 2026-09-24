@@ -1,0 +1,17 @@
+**/.env
+**/.env.*
+!**/.env.example
+**/node_modules/
+**/.venv/
+**/__pycache__/
+**/.pytest_cache/
+**/.ruff_cache/
+**/dist/
+*.db
+*.db-shm
+*.db-wal
+*.log
+test-results/
+playwright-report/
+visual-diffs/
+lighthouse-report/

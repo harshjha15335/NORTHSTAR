@@ -1,0 +1,25 @@
+services:
+  backend:
+    build:
+      context: .
+      target: backend
+    environment:
+      DATABASE_URL: sqlite:////data/trading.db
+      ENABLE_LIVE_TRADING: "false"
+      LLM_PROVIDER: mock
+      DATA_MODE: mock
+      BROKER_PROVIDER: paper
+    volumes:
+      - strategy-data:/data
+    ports:
+      - "127.0.0.1:8010:8010"
+  web:
+    build:
+      context: .
+      target: web
+    ports:
+      - "127.0.0.1:5174:80"
+    depends_on:
+      - backend
+volumes:
+  strategy-data:

@@ -1,0 +1,26 @@
+import { useState } from 'react'
+import { api, inr, number, ratioPercent, percent, type Analytics, type Portfolio } from '../api'
+import { Empty, Label, Panel, SectionHeading } from './Ui'
+
+function Metric({ name, value, foot }: { name: string; value: string; foot?: string }) { return <div className="analytics-metric"><Label>{name}</Label><strong>{value}</strong>{foot && <small>{foot}</small>}</div> }
+
+export function AnalyticsView({ analytics, portfolio, universe }: { analytics: Analytics; portfolio: Portfolio; universe: string[] }) {
+  const tradeCount = Number(analytics.trade_count ?? 0)
+  const [symbol, setSymbol] = useState(universe[0] ?? 'ITC')
+  const [start, setStart] = useState('2024-01-01')
+  const [end, setEnd] = useState('2025-12-31')
+  const [backtest, setBacktest] = useState<Record<string, unknown> | null>(null)
+  const [backtestError, setBacktestError] = useState('')
+  const [running, setRunning] = useState(false)
+  async function runBacktest() {
+    setRunning(true); setBacktestError('')
+    try { setBacktest(await api.runBacktest({ symbol, strategy: 'sma_20_50', start_date: start, end_date: end })) }
+    catch (err) { setBacktestError(err instanceof Error ? err.message : String(err)) }
+    finally { setRunning(false) }
+  }
+  return <div className="view-stack"><div className="page-intro"><div><div className="eyebrow">DETERMINISTIC ACCOUNTING</div><h1>Performance analytics</h1><p>Metrics are calculated by the backend from saved fills and portfolio marks.</p></div></div>
+    <Panel><SectionHeading eyebrow="STRATEGY PERFORMANCE" title="Capital & returns" /><div className="analytics-grid"><Metric name="STARTING CAPITAL" value={inr(portfolio.initial_capital)} /><Metric name="CURRENT VALUE" value={inr(portfolio.total_portfolio_value)} /><Metric name="ABSOLUTE P&L" value={inr(number(portfolio.total_portfolio_value) - number(portfolio.initial_capital))} /><Metric name="TOTAL RETURN" value={percent(portfolio.total_return)} /><Metric name="REALIZED P&L" value={inr(portfolio.realized_pnl)} /><Metric name="UNREALIZED P&L" value={inr(portfolio.unrealized_pnl)} /></div></Panel>
+    <Panel><SectionHeading eyebrow="TRADE STATISTICS" title="Execution outcomes" />{tradeCount ? <div className="analytics-grid"><Metric name="TRADES" value={String(tradeCount)} /><Metric name="WIN RATE" value={analytics.win_rate == null ? '—' : ratioPercent(analytics.win_rate)} /><Metric name="AVERAGE GAIN" value={analytics.average_gain == null ? '—' : inr(analytics.average_gain)} /><Metric name="AVERAGE LOSS" value={analytics.average_loss == null ? '—' : inr(analytics.average_loss)} /><Metric name="PROFIT FACTOR" value={analytics.profit_factor == null ? '—' : number(analytics.profit_factor).toFixed(2)} /><Metric name="MAX DRAWDOWN" value={analytics.maximum_drawdown == null ? '—' : ratioPercent(analytics.maximum_drawdown)} /><Metric name="BENCHMARK RETURN" value={analytics.benchmark_return == null ? 'Unavailable' : ratioPercent(analytics.benchmark_return)} foot="Shown only when benchmark data exists" /></div> : <Empty title="Trade metrics need fills" body="The strategy has no completed trades yet. Return, drawdown, and win metrics will be based on recorded history." />}</Panel>
+    <Panel><SectionHeading eyebrow="HISTORICAL REPLAY" title="Backtesting" /><p className="section-description">Run the backend’s 20/50 moving average backtest. Mock synthetic price history is clearly labeled and cannot support an investment conclusion.</p><div className="backtest-form"><label className="field"><Label>SYMBOL</Label><select value={symbol} onChange={e => setSymbol(e.target.value)}>{(universe.length ? universe : ['ITC']).map(item => <option key={item}>{item}</option>)}</select></label><label className="field"><Label>STRATEGY</Label><select value="sma_20_50" disabled><option value="sma_20_50">20 / 50 moving average</option></select></label><label className="field"><Label>START DATE</Label><input type="date" value={start} max={end} onChange={e => setStart(e.target.value)} /></label><label className="field"><Label>END DATE</Label><input type="date" value={end} min={start} onChange={e => setEnd(e.target.value)} /></label><button className="button button-primary" disabled={running} onClick={() => void runBacktest()}>{running ? 'Calculating…' : 'Run backtest'}</button></div>{backtestError && <div className="inline-error">{backtestError}</div>}{backtest && <div className="backtest-results"><div className="backtest-label">SYNTHETIC HISTORY · COMPUTED BY PYTHON</div><div className="analytics-grid"><Metric name="TRADES" value={String(backtest.trades ?? backtest.number_of_trades ?? '—')} /><Metric name="WIN RATE" value={ratioPercent(backtest.win_rate as string | number)} /><Metric name="TOTAL RETURN" value={ratioPercent(backtest.total_return as string | number)} /><Metric name="BENCHMARK RETURN" value={ratioPercent(backtest.benchmark_return as string | number)} /><Metric name="MAX DRAWDOWN" value={ratioPercent(backtest.max_drawdown as string | number)} /><Metric name="PROFIT FACTOR" value={backtest.profit_factor == null ? '—' : number(backtest.profit_factor as string | number).toFixed(2)} /></div>{Array.isArray(backtest.weaknesses) && <p className="backtest-note">Limitations: {backtest.weaknesses.join(' · ')}</p>}</div>}</Panel>
+  </div>
+}
