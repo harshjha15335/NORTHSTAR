@@ -7,6 +7,7 @@ import tempfile
 backend = Path(__file__).resolve().parents[1] / "backend"
 sys.path.insert(0, str(backend))
 os.environ["DATABASE_URL"] = "sqlite:///" + str(Path(tempfile.mkdtemp(prefix="paper-terminal-e2e-")) / "test.db")
+os.environ["DATA_MODE"] = "mock"
 os.environ["LLM_PROVIDER"] = "mock"
 os.environ["ENABLE_LIVE_TRADING"] = "false"
 

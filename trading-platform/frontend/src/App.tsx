@@ -10,8 +10,33 @@ import { SettingsView } from './components/SettingsView'
 import { StockDetailDrawer } from './components/StockDetailDrawer'
 
 const navigation = [{ id: 'overview', label: 'Overview' }, { id: 'research', label: 'Research' }, { id: 'orders', label: 'Proposals & orders' }, { id: 'activity', label: 'Activity & audit' }, { id: 'analytics', label: 'Analytics' }, { id: 'settings', label: 'Settings' }]
+
+function parseHashView(): string {
+  if (typeof window === 'undefined') return 'overview'
+  const hash = window.location.hash.replace(/^#\/?/, '').toLowerCase()
+  const valid = ['overview', 'research', 'orders', 'activity', 'analytics', 'settings']
+  return valid.includes(hash) ? hash : 'overview'
+}
+
 export default function App() {
-  const [view, setView] = useState('overview')
+  const [view, setViewState] = useState<string>(parseHashView)
+  const setView = useCallback((nextView: string) => {
+    setViewState(nextView)
+    if (typeof window !== 'undefined' && window.location.hash !== `#${nextView}`) {
+      window.location.hash = `#${nextView}`
+    }
+  }, [])
+
+  useEffect(() => {
+    const onHashChange = () => setViewState(parseHashView())
+    window.addEventListener('hashchange', onHashChange)
+    window.addEventListener('popstate', onHashChange)
+    return () => {
+      window.removeEventListener('hashchange', onHashChange)
+      window.removeEventListener('popstate', onHashChange)
+    }
+  }, [])
+
   const [dashboard, setDashboard] = useState<Dashboard | null>(null)
   const [research, setResearch] = useState<ResearchBundle[]>([])
   const [events, setEvents] = useState<Activity[]>([])

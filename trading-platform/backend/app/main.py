@@ -203,14 +203,19 @@ def approve(proposal_id: str):
     try:
         return runtime.execution.execute(proposal_id, approved=True)
     except ValueError as error:
-        raise HTTPException(409, str(error)) from error
+        msg = str(error)
+        if "not found" in msg.lower():
+            raise HTTPException(404, msg) from error
+        raise HTTPException(409, msg) from error
 
 
 @app.post("/api/proposals/{proposal_id}/reject")
 def reject(proposal_id: str):
     with db.transaction() as session:
         row = session.get(db.TradeProposal, proposal_id)
-        if row is None or row.status != "PENDING_APPROVAL":
+        if row is None:
+            raise HTTPException(404, f"Proposal '{proposal_id}' not found")
+        if row.status != "PENDING_APPROVAL":
             raise HTTPException(409, "No pending approval found")
         row.status = "REJECTED"
         audit(session, "ORDER_REJECTED", "User rejected proposal", proposal_id=proposal_id)
@@ -274,13 +279,14 @@ def dashboard():
             p["latest_ai_view"] = latest["action"] if latest else "UNREVIEWED"
         orders = rows(session, db.Order, 10000)
         returns = [
-            float(o["realized_pnl"])
+            float(o.get("realized_pnl", 0) or 0)
             for o in orders
-            if o["status"] == "FILLED" and o["action"] == "SELL"
+            if o.get("status") == "FILLED" and o.get("action") == "SELL"
         ]
-        equity = [float(s["total_portfolio_value"]) for s in snapshots] + [
-            float(portfolio["total_portfolio_value"])
-        ]
+        equity = [
+            float(s.get("total_portfolio_value") or s.get("portfolio_value") or 0)
+            for s in snapshots
+        ] + [float(portfolio.get("total_portfolio_value") or 0)]
         analytics = {
             **metrics(returns, equity),
             "starting_capital": portfolio["initial_capital"],

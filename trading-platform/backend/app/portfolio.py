@@ -30,7 +30,7 @@ class StrategyCapitalLedger:
                     "current_price": str(quote.price),
                     "market_value": str(value),
                     "unrealized_pnl": str(value - cost),
-                    "percentage_pnl": str((value / cost - 1) * 100),
+                    "percentage_pnl": str((value / cost - 1) * 100 if cost else Decimal(0)),
                     "latest_ai_view": "HOLD",
                     "thesis": item.thesis,
                     "invalidation_conditions": item.invalidation,
@@ -69,8 +69,7 @@ class StrategyCapitalLedger:
             "realized_pnl": str(strategy.realized_pnl),
             "unrealized_pnl": str(market_value - deployed),
             "total_portfolio_value": str(total),
-            "today_pnl": str(total - capital),
-            "total_return": str((total / capital - 1) * 100),
+            "today_pnl": str(total - day_start),
+            "total_return": str((total / capital - 1) * 100 if capital else Decimal(0)),
         }
-        result["today_pnl"] = str(total - day_start)
         return result, positions

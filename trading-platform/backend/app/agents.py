@@ -132,7 +132,12 @@ class XAIProvider(LLMProvider):
                 response.raise_for_status()
                 body = response.json()
                 content = body["choices"][0]["message"]["content"]
-                return TradeProposal.model_validate_json(content)
+                cleaned = content.strip()
+                if cleaned.startswith("```"):
+                    cleaned = cleaned.split("\n", 1)[1] if "\n" in cleaned else cleaned[3:]
+                    if cleaned.endswith("```"):
+                        cleaned = cleaned[:-3].strip()
+                return TradeProposal.model_validate_json(cleaned)
             except (httpx.TimeoutException, httpx.NetworkError) as error:
                 last_error = error
                 if attempt < settings.xai_max_retries:

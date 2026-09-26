@@ -1,5 +1,4 @@
 import os
-import pytest
 
 os.environ["DATA_MODE"] = "mock"
 os.environ["LLM_PROVIDER"] = "mock"

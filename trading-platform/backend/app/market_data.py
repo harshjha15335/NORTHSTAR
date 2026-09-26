@@ -105,7 +105,15 @@ class RealMarketDataProvider(MarketDataProvider):
                 if getattr(getattr(error, "response", None), "status_code", None) == 429 and attempt < 3:
                     time.sleep(8)
                     continue
-                raise ProviderError(f"Twelve Data request failed: {type(error).__name__}") from error
+                detail = None
+                resp = getattr(error, "response", None)
+                if resp is not None:
+                    try:
+                        detail = resp.json().get("message")
+                    except Exception:
+                        pass
+                err_msg = f": {detail}" if detail else f": {type(error).__name__}"
+                raise ProviderError(f"Twelve Data request failed{err_msg}") from error
         raise ProviderError("Twelve Data rate limit exceeded after retries") from last_error
 
     @staticmethod

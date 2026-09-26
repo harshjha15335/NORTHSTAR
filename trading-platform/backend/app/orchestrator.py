@@ -240,7 +240,7 @@ class Runtime:
                         }
                     )
         except Exception as error:
-            failure = type(error).__name__
+            failure = str(error) or type(error).__name__
         finally:
             with db.transaction() as session:
                 strategy = session.get(db.StrategyConfig, 1)
@@ -260,7 +260,7 @@ class Runtime:
                 audit(
                     session,
                     "SYSTEM_ERROR" if failure else "AGENT_CYCLE_COMPLETED",
-                    "Cycle failed closed"
+                    f"Cycle failed closed: {failure}"
                     if failure
                     else "Research cycle complete; positions reconciled",
                     cycle_id,
