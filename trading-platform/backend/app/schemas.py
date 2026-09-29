@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
 
 def now() -> datetime:
@@ -106,7 +106,7 @@ class RiskEvaluation(StrictModel):
 
 
 class KillSwitchRequest(StrictModel):
-    enabled: bool
+    enabled: StrictBool
 
 
 class AgentControlRequest(StrictModel):

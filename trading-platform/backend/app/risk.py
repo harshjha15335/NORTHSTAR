@@ -2,6 +2,8 @@ from decimal import Decimal
 
 from .schemas import RiskCheck, RiskEvaluation, now
 
+MAXIMUM_PROPOSAL_AGE_SECONDS = 15 * 60
+
 
 class RiskEngine:
     """No provider or LLM calls. All amounts use trusted quotes and strategy ledger."""
@@ -23,10 +25,20 @@ class RiskEngine:
         held = context["positions"].get(proposal.symbol, 0)
         buy = proposal.action == "BUY"
         age = (now() - observation.market_timestamp).total_seconds()
+        proposal_age = (
+            (now() - proposal.timestamp).total_seconds()
+            if proposal.timestamp.tzinfo is not None
+            else float("inf")
+        )
+        check(
+            "fresh_proposal",
+            0 <= proposal_age <= MAXIMUM_PROPOSAL_AGE_SECONDS,
+            "Proposal must be at most 15 minutes old; expired proposals require re-analysis",
+        )
         check(
             "mode",
-            config.mode == "PAPER" or (config.mode == "APPROVAL" and not context.get("executing")),
-            "Live execution remains disabled; approval mode can stage proposals only",
+            config.mode in ("PAPER", "APPROVAL"),
+            "Only paper and explicit-approval paper modes may reach execution",
         )
         check(
             "live_trading",

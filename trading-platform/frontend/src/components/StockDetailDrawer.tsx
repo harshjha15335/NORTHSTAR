@@ -39,7 +39,7 @@ function Sources({ sources }: { sources: ResearchBundle['sources'] }) {
   if (!sources?.length) return <div className="terminal-drawer-empty">NO SOURCES RECORDED FOR THIS RESEARCH CYCLE</div>
   return <div className="terminal-drawer-sources">{sources.map((source, index) => {
     const entry: Record<string, unknown> = typeof source === 'string' ? { title: source } : source
-    const url = safeUrl(entry.url)
+    const url = safeUrl(entry.url ?? entry.source_reference)
     return <div className="terminal-drawer-source" key={index}>
       <span>SOURCE {String(index + 1).padStart(2, '0')}</span>
       <strong>{String(entry.title ?? entry.name ?? entry.source ?? entry.id ?? 'Reference')}</strong>
@@ -95,7 +95,7 @@ export function StockDetailDrawer({ symbol, bundles, positions, proposals, onAna
   }, [normalized])
 
   if (!normalized) return null
-  const quote = position?.current_price ?? proposal?.current_price
+  const quote = position?.current_price ?? (bundle?.quote as { price?: string } | undefined)?.price ?? proposal?.current_price
   const quoteLabel = position?.current_price != null ? 'POSITION MARK' : proposal?.current_price != null ? 'PROPOSAL REFERENCE PRICE' : 'PRICE UNAVAILABLE'
   const invalidation = position?.invalidation_conditions ?? position?.invalidation
   const pnl = position?.unrealized_pnl
@@ -128,7 +128,7 @@ export function StockDetailDrawer({ symbol, bundles, positions, proposals, onAna
           {invalidation?.length ? <DetailValue value={invalidation} /> : <p className="terminal-drawer-prose terminal-drawer-muted">No invalidation conditions recorded.</p>}
           <div className="terminal-drawer-section-title">// LATEST PROPOSAL</div>
           {proposal ? <div className="terminal-drawer-proposal"><div><strong>{proposal.action.replaceAll('_', ' ')}</strong><span>{when(proposal.timestamp)}</span></div><p>{proposal.thesis || 'No proposal thesis recorded.'}</p><button type="button" onClick={() => setTab('Proposal')}>VIEW FULL PROPOSAL →</button></div> : <div className="terminal-drawer-empty">NO PROPOSAL RECORDED</div>}
-          <div className="terminal-drawer-section-title">// LATEST RESEARCH</div>
+          <div className="terminal-drawer-section-title">// LATEST RESEARCH</div><p className="terminal-drawer-prose">{bundle?.mock === false ? 'LIVE EXTERNAL EVIDENCE' : 'MOCK EVIDENCE'} · PYTHON CALCULATIONS · AI INTERPRETATION · PAPER EXECUTION</p>
           <p className="terminal-drawer-prose">{bundle ? `RECORDED ${when(bundle.generated_at ?? bundle.timestamp)}${bundle.data_freshness?.market_timestamp ? ` · MARKET ${when(bundle.data_freshness.market_timestamp)}` : ''}` : 'No research bundle recorded.'}</p>
         </>}
         {tab === 'Proposal' && (proposal ? <><div className="terminal-drawer-record-date">RECORDED {when(proposal.timestamp)}</div><DetailValue value={proposal} /></> : <div className="terminal-drawer-empty">NO PROPOSAL RECORDED FOR {normalized}</div>)}

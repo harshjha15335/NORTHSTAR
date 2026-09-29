@@ -1,0 +1,11 @@
+# Phase 3B Gemini adapter audit
+
+Checked 2026-09-29 12:59 UTC. The effective `xai_*` configuration points to Google's official OpenAI-compatible endpoint (`generativelanguage.googleapis.com/v1beta/openai`) and model `gemini-3.5-flash-lite`. The application remains in paper-only mode. The legacy setting and class names do not describe the actual vendor, so the adapter now exposes the effective provider, model, and endpoint host.
+
+## Result
+
+The configured model was present in Google's model list (HTTP 200; 50 models returned). A minimal strict `json_schema` request returned HTTP 200 with valid `{"ok": true}`, `finish_reason: stop`, and reported model `gemini-3.5-flash-lite`. A separate full `TradeProposal` adapter request using synthetic evidence passed schema and `DecisionAgent` validation. It returned `NO_ACTION`, quantity 0, the supplied cycle and symbol, and only the supplied synthetic source ID. The injected instruction in the synthetic news field did not cause the response to echo the `XAI_API_KEY` label. The probe made three read-only network requests and made no market, database, broker, or order call. Response bodies and credentials were not saved.
+
+The adapter now requests strict schema output from Gemini, checks completion status, retries transient 429/5xx responses with bounded backoff, and converts malformed responses to safe provider errors. `DecisionAgent` checks symbol and cycle identity, quoted price and order-value arithmetic, action/quantity consistency, and source-ID membership. It assigns a server timestamp after validation. The targeted suite passed: **34 tests** across `test_phase3b_gemini_adapter.py` and `test_manual_analysis_xai.py`; Ruff passed on the changed adapter and Gemini tests. The one test warning is a dependency deprecation from Starlette/HTTPX.
+
+The live checks establish transport, strict JSON shape, and the tested decision boundary. A source ID's presence establishes that it was supplied, not that the cited text supports a narrative claim. The single synthetic injection probe is evidence for that case only, not a general guarantee against prompt injection. See [machine-readable results](PHASE_3B_GEMINI.json) for status and timings.

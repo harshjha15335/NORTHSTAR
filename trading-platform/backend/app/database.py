@@ -1,6 +1,7 @@
 from contextlib import contextmanager
 from datetime import datetime
 from decimal import Decimal
+from uuid import uuid4
 
 from sqlalchemy import JSON, DateTime, Integer, Numeric, String, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, sessionmaker
@@ -110,6 +111,40 @@ def initialize():
                     cash=config.strategy_capital,
                 )
             )
+        else:
+            # A process cannot legitimately retain an in-memory cycle across a
+            # backend restart. Release only the persisted execution lock and
+            # preserve a durable failure record for post-mortem inspection.
+            strategy = session.get(StrategyConfig, 1)
+            if strategy.cycle_active:
+                strategy.cycle_active = 0
+                cycle_model = globals()["AgentCycle"]
+                audit_model = globals()["AuditEvent"]
+                running = session.query(cycle_model).all()
+                for cycle in running:
+                    if cycle.data.get("status") == "RUNNING":
+                        cycle.data = {
+                            **cycle.data,
+                            "status": "FAILED",
+                            "error": "Backend restarted during active cycle",
+                        }
+                session.add(
+                    audit_model(
+                        id=str(uuid4()),
+                        data={
+                            "event_type": "SYSTEM_ERROR",
+                            "message": "Recovered stale cycle lock after backend restart",
+                            "cycle_id": None,
+                            "proposal_id": None,
+                            "symbol": None,
+                            "metadata": {"recovered_cycles": sum(
+                                cycle.data.get("error")
+                                == "Backend restarted during active cycle"
+                                for cycle in running
+                            )},
+                        },
+                    )
+                )
 
 
 @contextmanager

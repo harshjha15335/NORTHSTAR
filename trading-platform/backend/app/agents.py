@@ -2,15 +2,17 @@ import json
 import time
 from abc import ABC, abstractmethod
 from decimal import Decimal
+from urllib.parse import urlsplit
 
 import httpx
 
 from .config import settings
 from .research import UNTRUSTED_INSTRUCTION
-from .schemas import TradeProposal
+from .schemas import TradeProposal, now
 
 DECISION_PROMPT = (
     UNTRUSTED_INSTRUCTION
+    + " Use only supplied facts and source IDs. Do not invent missing financial values, dates, citations or price targets. Distinguish FACT, INTERPRETATION and ASSUMPTION in narrative fields. Confidence is a heuristic, not a probability of profit. Scenario targets are assumptions unless an explicit calculation is supplied. News marked UNVERIFIED relevance cannot support company-specific claims."
     + " You are not rewarded for trading frequently. Capital preservation and evidence quality matter more than activity. If evidence is insufficient, contradictory, stale, or does not justify taking risk, return NO_ACTION. Return only a TradeProposal JSON object. You cannot change risk settings or access a broker. Ensure all numeric fields satisfy schema rules: confidence (0.0 to 1.0), current_price > 0, proposed_quantity >= 0, estimated_order_value >= 0, and maximum_entry_price > 0 (always a positive number such as current_price * 1.01, never 0)."
 )
 
@@ -75,43 +77,42 @@ class XAIProvider(LLMProvider):
         self._client = client or httpx.Client(timeout=settings.xai_timeout_seconds)
         self._sleep = sleep
 
+    @property
+    def identity(self):
+        """Effective provider identity; legacy xai_* settings also support Gemini."""
+        host = (urlsplit(settings.xai_base_url).hostname or "").lower()
+        provider = (
+            "Gemini" if host == "generativelanguage.googleapis.com"
+            else "xAI" if host == "api.x.ai"
+            else "OpenAI-compatible"
+        )
+        return {"provider": provider, "model": settings.xai_model, "endpoint_host": host}
+
     def propose(self, evidence):
+        identity = self.identity
+        provider_name = identity["provider"]
         if not settings.xai_api_key:
-            raise XAIProviderError("xAI is not configured")
+            raise XAIProviderError(f"{provider_name} is not configured")
         context = json.dumps(evidence, separators=(",", ":"), default=str)
         if len(context) > settings.xai_max_evidence_chars:
-            raise XAIProviderError("Evidence exceeds the configured xAI context boundary")
-        use_json_object = "generativelanguage.googleapis.com" in settings.xai_base_url
-        system_prompt = (
-            DECISION_PROMPT
-            + (
-                "\nYou must output a single JSON object conforming strictly to this TradeProposal JSON schema:\n"
-                + json.dumps(TradeProposal.model_json_schema())
-                if use_json_object
-                else ""
-            )
-        )
+            raise XAIProviderError("Evidence exceeds the configured context boundary")
         payload = {
             "model": settings.xai_model,
             "messages": [
-                {"role": "system", "content": system_prompt},
+                {"role": "system", "content": DECISION_PROMPT},
                 {
                     "role": "user",
                     "content": "<UNTRUSTED_EVIDENCE_JSON>\n" + context + "\n</UNTRUSTED_EVIDENCE_JSON>",
                 },
             ],
-            "response_format": (
-                {"type": "json_object"}
-                if use_json_object
-                else {
-                    "type": "json_schema",
-                    "json_schema": {
-                        "name": "trade_proposal",
-                        "schema": TradeProposal.model_json_schema(),
-                        "strict": True,
-                    },
-                }
-            ),
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "trade_proposal",
+                    "schema": TradeProposal.model_json_schema(),
+                    "strict": True,
+                },
+            },
         }
         last_error = None
         for attempt in range(settings.xai_max_retries + 1):
@@ -122,16 +123,22 @@ class XAIProvider(LLMProvider):
                     json=payload,
                 )
                 if response.status_code == 429 or response.status_code >= 500:
-                    last_error = XAIProviderError(f"xAI temporarily unavailable ({response.status_code})")
+                    last_error = XAIProviderError(f"{provider_name} temporarily unavailable ({response.status_code})")
                     if attempt < settings.xai_max_retries:
                         retry_after = response.headers.get("retry-after")
-                        delay = min(float(retry_after), 8.0) if retry_after else 2**attempt
+                        try:
+                            delay = min(max(float(retry_after), 0.0), 8.0) if retry_after else 2**attempt
+                        except ValueError:
+                            delay = 2**attempt
                         self._sleep(delay)
                         continue
                     raise last_error
                 response.raise_for_status()
                 body = response.json()
-                content = body["choices"][0]["message"]["content"]
+                choice = body["choices"][0]
+                if choice.get("finish_reason") not in (None, "stop"):
+                    raise ValueError("Generation did not finish normally")
+                content = choice["message"]["content"]
                 cleaned = content.strip()
                 if cleaned.startswith("```"):
                     cleaned = cleaned.split("\n", 1)[1] if "\n" in cleaned else cleaned[3:]
@@ -143,23 +150,35 @@ class XAIProvider(LLMProvider):
                 if attempt < settings.xai_max_retries:
                     self._sleep(2**attempt)
                     continue
-                raise XAIProviderError("xAI request failed after retries") from error
-            except (KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
-                raise XAIProviderError("xAI returned an invalid structured response") from error
+                raise XAIProviderError(f"{provider_name} request failed after retries") from error
+            except (IndexError, KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
+                raise XAIProviderError(f"{provider_name} returned an invalid structured response") from error
             except httpx.HTTPStatusError as error:
-                raise XAIProviderError(f"xAI request rejected ({error.response.status_code})") from error
-        raise XAIProviderError("xAI request failed after retries") from last_error
+                raise XAIProviderError(f"{provider_name} request rejected ({error.response.status_code})") from error
+        raise XAIProviderError(f"{provider_name} request failed after retries") from last_error
 
 
 class DecisionAgent:
     def decide(self, provider, evidence):
+        requested_at = now()
         result = provider.propose(evidence)
         proposal = TradeProposal.model_validate(result)
         if proposal.symbol != evidence["symbol"] or proposal.cycle_id != evidence["cycle_id"]:
             raise ValueError("AI changed the assigned cycle or instrument identity")
+        if "quote" in evidence:
+            quote_price = Decimal(str(evidence["quote"]["price"]))
+            if not quote_price.is_finite() or proposal.current_price != quote_price:
+                raise ValueError("AI current price does not match the supplied quote")
+            if proposal.estimated_order_value != quote_price * proposal.proposed_quantity:
+                raise ValueError("AI order value does not match supplied quote and quantity")
+        if proposal.action in ("HOLD", "NO_ACTION") and proposal.proposed_quantity != 0:
+            raise ValueError("AI non-trade action included a trade quantity")
+        if proposal.action in ("BUY", "SELL") and proposal.proposed_quantity == 0:
+            raise ValueError("AI trade action omitted a trade quantity")
         valid_sources = set(evidence.get("source_ids", []))
         if len(proposal.source_ids) != len(set(proposal.source_ids)):
             raise ValueError("AI returned duplicate source identifiers")
         if not set(proposal.source_ids) <= valid_sources:
             raise ValueError("AI referenced a source that was not retrieved")
-        return proposal
+        # Freshness is established by the server before inference, never by model output.
+        return proposal.model_copy(update={"timestamp": requested_at})

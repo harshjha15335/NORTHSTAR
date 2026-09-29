@@ -1,0 +1,23 @@
+# Phase 3B: real INFY provider-to-paper pipeline
+
+The bounded verification ran on 2026-09-29 from 13:03:00 to 13:03:11 UTC (18:33 IST) with the effective Twelve Data, NewsAPI, and Google Gemini credentials. It used the configured `gemini-3.5-flash-lite` model through Google's OpenAI-compatible endpoint, with one model request and no model retry. The strategy and any would-be order used an isolated temporary SQLite database in `APPROVAL` and paper broker mode. The executable script is [`verify_phase3b_pipeline.py`](../trading-platform/scripts/verify_phase3b_pipeline.py); sanitized machine-readable evidence is [`phase3b-pipeline-results.json`](phase3b-pipeline-results.json).
+
+## Outcome
+
+**No paper fill was possible in this run.** The production `Runtime.analyze_symbol("INFY", manual=False)` path stopped at its quote freshness gate, before it persisted research or asked Gemini for a trade. Twelve Data returned an NSE quote with market timestamp 09:45 UTC, retrieved at 13:03:04 UTC. Its age was 11,884 seconds, against the unchanged 120-second maximum, and `session_open` was false. There were zero production proposals, risk evaluations, orders, fills, or positions. The isolated strategy cash remained ₹5,000.
+
+After that production block, a separate **read-only diagnostic** completed the real data and model stages: Twelve Data profile, statistics, income statement, and 260 daily candles; NewsAPI returned 25 accepted stories; technical, quant, and portfolio risk analysis completed; Gemini returned a validated `NO_ACTION` proposal with quantity zero. The diagnostic neither saved this proposal nor submitted it to `ExecutionService` or `PaperBroker`. Its fresh execution quote still showed the 09:45 UTC market timestamp and `session_open=false`. A read-only `RiskEngine` evaluation failed `fresh_market_data`, `market_session`, `action`, and `quantity`. The latter two failures follow directly from the model's `NO_ACTION`; they were not overridden.
+
+The only available entitled symbol for this check was INFY. ITC, TATAMOTORS, HDFCLIFE, and RELIANCE were omitted because the earlier [market entitlement diagnosis](PHASE_3B_MARKET.md) established that this Twelve Data account requires Grow or Venture access for them. No replacement provider or model was used, and no risk, session, freshness, confidence, or capital threshold was relaxed.
+
+## Bounded request and storage evidence
+
+The final run made one `/api_usage` preflight request (HTTP 200; seven minute credits and 791 daily credits remained after it), then exactly eight instrumented pipeline requests: Twelve Data `/quote`, `/profile`, `/statistics`, `/income_statement`, and `/time_series`; NewsAPI `/v2/everything`; Google `/v1beta/openai/chat/completions`; and a fresh Twelve Data `/quote`. All eight returned HTTP 200. Request paths and status codes are retained in the JSON; credentials, query strings, provider bodies, news text, and model narrative are not.
+
+An earlier attempt reached temporary database cleanup but could not write an audit because Windows held the SQLite file open. The script now disposes its engine and closes clients before removing the temporary directory. Its first attempt's temporary directory remained at `C:\Users\ranja\AppData\Local\Temp\phase3b-paper-9m8cshu8`; automatic approval review blocked the cleanup command. A subsequent preflight found zero minute credits and made no pipeline requests; the final run above proceeded after the minute bucket reset and removed its own temporary database successfully. The earlier attempt's request count was not retained, so the exact count above applies to the final instrumented run.
+
+The final isolated database contained two audit events (`RESEARCH_STARTED` and `XAI_RESPONSE_INVALID`), reflecting the current runtime's generic fail-closed event label on a stale production analysis. It contained no research snapshot, persisted model proposal, order, or fill. The diagnostic's separate real Gemini success is recorded in the JSON and must not be read as production inference.
+
+## Verification boundary
+
+This run verifies real adapter access, data normalization, technical and quant processing, a valid configured Gemini response, and fail-closed behavior on stale, closed-session market data. It does **not** verify a complete approval-to-PaperBroker fill because the real model chose `NO_ACTION` and the real quote could not satisfy the production freshness gate. The targeted Phase 3B backend tests passed (13 tests), including the approved execution path's fresh quote behavior. A genuine fill remains contingent on an entitled symbol producing a fresh open-session quote and a model trade proposal that passes every existing risk check.

@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,6 +12,7 @@ from starlette.responses import JSONResponse
 
 from . import database as db
 from .config import settings
+from .market_data import ProviderAccessError, ProviderError
 from .orchestrator import runtime
 from .quant import QuantEngine, metrics
 from .scheduler import configure, scheduler
@@ -79,7 +81,7 @@ def get_settings():
         return session.get(db.StrategyConfig, 1).config
 
 
-@app.put("/api/settings")
+@app.put("/api/settings", responses={400: {"description": "Invalid or unconfirmed configuration"}, 409: {"description": "Cycle active"}})
 def update_settings(request: SettingsUpdate):
     if not request.confirm:
         raise HTTPException(400, "Confirm configuration changes with confirm=true")
@@ -117,7 +119,7 @@ def update_settings(request: SettingsUpdate):
     return config
 
 
-@app.post("/api/kill-switch")
+@app.post("/api/kill-switch", responses={400: {"description": "Malformed request body"}})
 def kill_switch(request: KillSwitchRequest):
     with db.transaction() as session:
         strategy = session.get(db.StrategyConfig, 1)
@@ -154,7 +156,7 @@ def agent_state(strategy):
     }
 
 
-@app.post("/api/agent/control")
+@app.post("/api/agent/control", responses={400: {"description": "Malformed request body"}, 409: {"description": "Control conflicts with current state"}})
 def control_agent(request: AgentControlRequest):
     with db.transaction() as session:
         strategy = session.get(db.StrategyConfig, 1)
@@ -190,7 +192,7 @@ def control_agent(request: AgentControlRequest):
     return state
 
 
-@app.post("/api/cycles/run")
+@app.post("/api/cycles/run", responses={409: {"description": "Cycle blocked or already active"}})
 def run_cycle():
     try:
         return runtime.run_agent_cycle()
@@ -198,10 +200,12 @@ def run_cycle():
         raise HTTPException(409, str(error)) from error
 
 
-@app.post("/api/proposals/{proposal_id}/approve")
+@app.post("/api/proposals/{proposal_id}/approve", responses={404: {"description": "Proposal not found"}, 409: {"description": "Proposal already resolved or blocked"}, 503: {"description": "Current quote unavailable"}})
 def approve(proposal_id: str):
     try:
         return runtime.execution.execute(proposal_id, approved=True)
+    except ProviderError as error:
+        raise HTTPException(503, "Current quote unavailable; no order was executed") from error
     except ValueError as error:
         msg = str(error)
         if "not found" in msg.lower():
@@ -209,7 +213,7 @@ def approve(proposal_id: str):
         raise HTTPException(409, msg) from error
 
 
-@app.post("/api/proposals/{proposal_id}/reject")
+@app.post("/api/proposals/{proposal_id}/reject", responses={404: {"description": "Proposal not found"}, 409: {"description": "Proposal is not pending"}})
 def reject(proposal_id: str):
     with db.transaction() as session:
         row = session.get(db.TradeProposal, proposal_id)
@@ -231,12 +235,14 @@ def research():
         return list(latest.values())
 
 
-@app.post("/api/research/{symbol}/analyze")
+@app.post("/api/research/{symbol}/analyze", responses={400: {"description": "Symbol is not allowlisted"}, 503: {"description": "Analysis provider unavailable"}})
 def analyze(symbol: str):
     normalized = symbol.strip().upper()
     try:
         bundle, _ = runtime.analyze_symbol(normalized, manual=True)
         return bundle
+    except ProviderAccessError as error:
+        raise HTTPException(503, "Symbol unavailable under current Twelve Data subscription; no order was executed") from error
     except ValueError as error:
         if "allowlist" in str(error):
             raise HTTPException(400, str(error)) from error
@@ -321,24 +327,38 @@ class BacktestRequest(StrictModel):
     prices: list[float] | None = Field(default=None, max_length=10000)
 
 
-@app.post("/api/backtests/run")
+@app.post("/api/backtests/run", responses={400: {"description": "Invalid strategy, symbol, date range, or price history"}, 503: {"description": "Historical provider unavailable"}})
 def backtest(request: BacktestRequest):
     if request.strategy != "sma_20_50" or request.symbol not in get_settings()["universe"]:
         raise HTTPException(400, "Unsupported strategy or symbol")
     days = (request.end_date - request.start_date).days
     if days < 90 or days > 3650:
         raise HTTPException(400, "Use a historical period between 90 and 3650 days")
-    prices = request.prices or runtime.market.history(request.symbol, max(60, int(days * 5 / 7)))
+    effective_period = None
+    data_mode = "user_supplied" if request.prices is not None else settings.data_mode
+    source = "USER_SUPPLIED" if request.prices is not None else "MOCK synthetic daily closes"
+    if request.prices is not None:
+        prices = request.prices
+    elif data_mode == "live":
+        # Never relabel the latest N observations as a requested historical date range.
+        try:
+            candles = runtime.market.candles(request.symbol, 5000)
+        except ProviderError as error:
+            raise HTTPException(503, "Historical provider unavailable; backtest not run") from error
+        selected = [
+            row for row in candles
+            if request.start_date <= datetime.fromisoformat(row["timestamp"]).astimezone(ZoneInfo("Asia/Kolkata")).date() <= request.end_date
+        ]
+        prices = [row["close"] for row in selected]
+        source = selected[-1]["source"] if selected else "Provider historical candles"
+        if selected:
+            effective_period = {"first_candle": selected[0]["timestamp"], "last_candle": selected[-1]["timestamp"], "observations": len(selected)}
+    else:
+        prices = runtime.market.history(request.symbol, max(60, int(days * 5 / 7)))
     try:
-        result = QuantEngine().backtest(prices)
+        result = QuantEngine().backtest(prices, data_mode=data_mode, source=source)
     except ValueError as error:
         raise HTTPException(400, str(error)) from error
-    if request.prices:
-        result.update(
-            mock=False,
-            interpretation="Calculated from user-supplied closes; provenance is not independently verified.",
-        )
-        result["weaknesses"][0] = "User-supplied data provenance unverified"
     return {
         **result,
         "symbol": request.symbol,
@@ -346,6 +366,8 @@ def backtest(request: BacktestRequest):
             "start_date": str(request.start_date),
             "end_date": str(request.end_date),
             "warmup_sessions": 51,
+            "effective_period": effective_period,
+            "date_basis": "provider candle timestamps" if data_mode == "live" else "Undated closes; requested dates specify sample length only",
         },
-        "source": "USER_SUPPLIED" if request.prices else "MOCK synthetic daily closes",
+        "source": source,
     }

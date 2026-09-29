@@ -1,0 +1,460 @@
+{
+  "retrieved_at": "2026-09-28T15:52:33.126691+00:00",
+  "request_count": 12,
+  "request_limit": 16,
+  "stopped_early": true,
+  "requests": [
+    {
+      "label": "account_usage",
+      "endpoint": "/api_usage",
+      "params": {},
+      "http_status": 200,
+      "latency_ms": 516,
+      "credit_headers": {
+        "api-credits-used": "1",
+        "api-credits-left": "7"
+      },
+      "provider_status": null,
+      "provider_code": null,
+      "usage": {},
+      "fields": [
+        "current_usage",
+        "daily_usage",
+        "plan_category",
+        "plan_daily_limit",
+        "plan_limit",
+        "timestamp"
+      ]
+    },
+    {
+      "label": "nse_stock_catalog",
+      "endpoint": "/stocks",
+      "params": {
+        "exchange": "NSE",
+        "show_plan": "true"
+      },
+      "http_status": 200,
+      "latency_ms": 1297,
+      "credit_headers": {},
+      "provider_status": "ok",
+      "provider_code": null,
+      "count": null,
+      "matches": []
+    },
+    {
+      "label": "search_ITC",
+      "endpoint": "/symbol_search",
+      "params": {
+        "symbol": "ITC",
+        "show_plan": "true"
+      },
+      "http_status": 200,
+      "latency_ms": 359,
+      "credit_headers": {},
+      "provider_status": "ok",
+      "provider_code": null,
+      "matches": [
+        {
+          "symbol": "ITC",
+          "instrument_name": "ITC Ltd.",
+          "exchange": "NSE",
+          "mic_code": "XNSE",
+          "currency": "INR",
+          "country": "India",
+          "instrument_type": "Common Stock",
+          "exchange_timezone": "Asia/Kolkata",
+          "access": {
+            "global": "Grow",
+            "plan": "Grow",
+            "plan_business": "Venture"
+          }
+        },
+        {
+          "symbol": "ITC",
+          "instrument_name": "I-Tail Corporation Public Company Limited",
+          "exchange": "SET",
+          "mic_code": "XBKK",
+          "currency": "THB",
+          "country": "Thailand",
+          "instrument_type": "Common Stock",
+          "exchange_timezone": "Asia/Bangkok",
+          "access": {
+            "global": "Pro",
+            "plan": "Pro",
+            "plan_business": "Venture"
+          }
+        },
+        {
+          "symbol": "ITC",
+          "instrument_name": "ITC Ltd.",
+          "exchange": "BSE",
+          "mic_code": "XBOM",
+          "currency": "INR",
+          "country": "India",
+          "instrument_type": "Common Stock",
+          "exchange_timezone": "Asia/Kolkata",
+          "access": {
+            "global": "Grow",
+            "plan": "Grow",
+            "plan_business": "Venture"
+          }
+        },
+        {
+          "symbol": "ITC.BL",
+          "instrument_name": "ITC LTD",
+          "exchange": "NSE",
+          "mic_code": "XNSE",
+          "currency": "INR",
+          "country": "India",
+          "instrument_type": "Common Stock",
+          "exchange_timezone": "Asia/Kolkata",
+          "access": {
+            "global": "Grow",
+            "plan": "Grow",
+            "plan_business": "Venture"
+          }
+        },
+        {
+          "symbol": "ITCHOTELS",
+          "instrument_name": "ITC Hotels Ltd.",
+          "exchange": "NSE",
+          "mic_code": "XNSE",
+          "currency": "INR",
+          "country": "India",
+          "instrument_type": "Common Stock",
+          "exchange_timezone": "Asia/Kolkata",
+          "access": {
+            "global": "Grow",
+            "plan": "Grow",
+            "plan_business": "Venture"
+          }
+        }
+      ]
+    },
+    {
+      "label": "search_TATAMOTORS",
+      "endpoint": "/symbol_search",
+      "params": {
+        "symbol": "TATAMOTORS",
+        "show_plan": "true"
+      },
+      "http_status": 200,
+      "latency_ms": 375,
+      "credit_headers": {},
+      "provider_status": "ok",
+      "provider_code": null,
+      "matches": [
+        {
+          "symbol": "TATAMOTORS",
+          "instrument_name": "Tata Motors Ltd.",
+          "exchange": "NSE",
+          "mic_code": "XNSE",
+          "currency": "INR",
+          "country": "India",
+          "instrument_type": "Common Stock",
+          "exchange_timezone": "Asia/Kolkata",
+          "access": {
+            "global": "Grow",
+            "plan": "Grow",
+            "plan_business": "Venture"
+          }
+        },
+        {
+          "symbol": "TATAMOTORS",
+          "instrument_name": "Tata Motors Ltd.",
+          "exchange": "BSE",
+          "mic_code": "XBOM",
+          "currency": "INR",
+          "country": "India",
+          "instrument_type": "Common Stock",
+          "exchange_timezone": "Asia/Kolkata",
+          "access": {
+            "global": "Grow",
+            "plan": "Grow",
+            "plan_business": "Venture"
+          }
+        },
+        {
+          "symbol": "TATAMOTORS.BL",
+          "instrument_name": "TATA MOTORS LTD.",
+          "exchange": "NSE",
+          "mic_code": "XNSE",
+          "currency": "INR",
+          "country": "India",
+          "instrument_type": "Common Stock",
+          "exchange_timezone": "Asia/Kolkata",
+          "access": {
+            "global": "Grow",
+            "plan": "Grow",
+            "plan_business": "Venture"
+          }
+        }
+      ]
+    },
+    {
+      "label": "search_HDFCLIFE",
+      "endpoint": "/symbol_search",
+      "params": {
+        "symbol": "HDFCLIFE",
+        "show_plan": "true"
+      },
+      "http_status": 200,
+      "latency_ms": 422,
+      "credit_headers": {},
+      "provider_status": "ok",
+      "provider_code": null,
+      "matches": [
+        {
+          "symbol": "HDFCLIFE",
+          "instrument_name": "HDFC Life Insurance Company Limited",
+          "exchange": "NSE",
+          "mic_code": "XNSE",
+          "currency": "INR",
+          "country": "India",
+          "instrument_type": "Common Stock",
+          "exchange_timezone": "Asia/Kolkata",
+          "access": {
+            "global": "Grow",
+            "plan": "Grow",
+            "plan_business": "Venture"
+          }
+        },
+        {
+          "symbol": "HDFCLIFE",
+          "instrument_name": "HDFC Life Insurance Company Limited",
+          "exchange": "BSE",
+          "mic_code": "XBOM",
+          "currency": "INR",
+          "country": "India",
+          "instrument_type": "Common Stock",
+          "exchange_timezone": "Asia/Kolkata",
+          "access": {
+            "global": "Grow",
+            "plan": "Grow",
+            "plan_business": "Venture"
+          }
+        }
+      ]
+    },
+    {
+      "label": "search_RELIANCE",
+      "endpoint": "/symbol_search",
+      "params": {
+        "symbol": "RELIANCE",
+        "show_plan": "true"
+      },
+      "http_status": 200,
+      "latency_ms": 422,
+      "credit_headers": {},
+      "provider_status": "ok",
+      "provider_code": null,
+      "matches": [
+        {
+          "symbol": "RELIANCE",
+          "instrument_name": "Reliance Industries Ltd.",
+          "exchange": "NSE",
+          "mic_code": "XNSE",
+          "currency": "INR",
+          "country": "India",
+          "instrument_type": "Common Stock",
+          "exchange_timezone": "Asia/Kolkata",
+          "access": {
+            "global": "Grow",
+            "plan": "Grow",
+            "plan_business": "Venture"
+          }
+        },
+        {
+          "symbol": "RELIANCE",
+          "instrument_name": "Reliance Industries Ltd.",
+          "exchange": "BSE",
+          "mic_code": "XBOM",
+          "currency": "INR",
+          "country": "India",
+          "instrument_type": "Common Stock",
+          "exchange_timezone": "Asia/Kolkata",
+          "access": {
+            "global": "Grow",
+            "plan": "Grow",
+            "plan_business": "Venture"
+          }
+        },
+        {
+          "symbol": "RELIANCE.BL",
+          "instrument_name": "RELIANCE INDUSTRIES LTD",
+          "exchange": "NSE",
+          "mic_code": "XNSE",
+          "currency": "INR",
+          "country": "India",
+          "instrument_type": "Common Stock",
+          "exchange_timezone": "Asia/Kolkata",
+          "access": {
+            "global": "Grow",
+            "plan": "Grow",
+            "plan_business": "Venture"
+          }
+        },
+        {
+          "symbol": "RIIL",
+          "instrument_name": "Reliance Industrial Infrastructure Limited",
+          "exchange": "NSE",
+          "mic_code": "XNSE",
+          "currency": "INR",
+          "country": "India",
+          "instrument_type": "Common Stock",
+          "exchange_timezone": "Asia/Kolkata",
+          "access": {
+            "global": "Grow",
+            "plan": "Grow",
+            "plan_business": "Venture"
+          }
+        },
+        {
+          "symbol": "RELINFRA",
+          "instrument_name": "Reliance Infrastructure Ltd.",
+          "exchange": "NSE",
+          "mic_code": "XNSE",
+          "currency": "INR",
+          "country": "India",
+          "instrument_type": "Common Stock",
+          "exchange_timezone": "Asia/Kolkata",
+          "access": {
+            "global": "Grow",
+            "plan": "Grow",
+            "plan_business": "Venture"
+          }
+        },
+        {
+          "symbol": "RPOWER",
+          "instrument_name": "Reliance Power Ltd.",
+          "exchange": "NSE",
+          "mic_code": "XNSE",
+          "currency": "INR",
+          "country": "India",
+          "instrument_type": "Common Stock",
+          "exchange_timezone": "Asia/Kolkata",
+          "access": {
+            "global": "Grow",
+            "plan": "Grow",
+            "plan_business": "Venture"
+          }
+        }
+      ]
+    },
+    {
+      "label": "daily_series_ITC",
+      "endpoint": "/time_series",
+      "params": {
+        "symbol": "ITC:NSE",
+        "interval": "1day",
+        "outputsize": 1
+      },
+      "http_status": 404,
+      "latency_ms": 359,
+      "credit_headers": {
+        "api-credits-used": "2",
+        "api-credits-left": "6"
+      },
+      "provider_status": "error",
+      "provider_code": 404,
+      "provider_message": "This symbol is available starting with the Grow or Venture plan. Consider upgrading now at [URL REDACTED]",
+      "meta": {}
+    },
+    {
+      "label": "daily_series_TATAMOTORS",
+      "endpoint": "/time_series",
+      "params": {
+        "symbol": "TATAMOTORS:NSE",
+        "interval": "1day",
+        "outputsize": 1
+      },
+      "http_status": 404,
+      "latency_ms": 422,
+      "credit_headers": {
+        "api-credits-used": "3",
+        "api-credits-left": "5"
+      },
+      "provider_status": "error",
+      "provider_code": 404,
+      "provider_message": "This symbol is available starting with the Grow or Venture plan. Consider upgrading now at [URL REDACTED]",
+      "meta": {}
+    },
+    {
+      "label": "daily_series_HDFCLIFE",
+      "endpoint": "/time_series",
+      "params": {
+        "symbol": "HDFCLIFE:NSE",
+        "interval": "1day",
+        "outputsize": 1
+      },
+      "http_status": 404,
+      "latency_ms": 328,
+      "credit_headers": {
+        "api-credits-used": "4",
+        "api-credits-left": "4"
+      },
+      "provider_status": "error",
+      "provider_code": 404,
+      "provider_message": "This symbol is available starting with the Grow or Venture plan. Consider upgrading now at [URL REDACTED]",
+      "meta": {}
+    },
+    {
+      "label": "daily_series_RELIANCE",
+      "endpoint": "/time_series",
+      "params": {
+        "symbol": "RELIANCE:NSE",
+        "interval": "1day",
+        "outputsize": 1
+      },
+      "http_status": 404,
+      "latency_ms": 328,
+      "credit_headers": {
+        "api-credits-used": "5",
+        "api-credits-left": "3"
+      },
+      "provider_status": "error",
+      "provider_code": 404,
+      "provider_message": "This symbol is available starting with the Grow or Venture plan. Consider upgrading now at [URL REDACTED]",
+      "meta": {}
+    },
+    {
+      "label": "explicit_exchange_quote_ITC",
+      "endpoint": "/quote",
+      "params": {
+        "symbol": "ITC",
+        "exchange": "NSE",
+        "interval": "1day"
+      },
+      "http_status": 404,
+      "latency_ms": 360,
+      "credit_headers": {
+        "api-credits-used": "6",
+        "api-credits-left": "2"
+      },
+      "provider_status": "error",
+      "provider_code": 404,
+      "provider_message": "This symbol is available starting with the Grow or Venture plan. Consider upgrading now at [URL REDACTED]",
+      "identity": {}
+    },
+    {
+      "label": "explicit_exchange_quote_TATAMOTORS",
+      "endpoint": "/quote",
+      "params": {
+        "symbol": "TATAMOTORS",
+        "exchange": "NSE",
+        "interval": "1day"
+      },
+      "http_status": 404,
+      "latency_ms": 328,
+      "credit_headers": {
+        "api-credits-used": "7",
+        "api-credits-left": "1"
+      },
+      "provider_status": "error",
+      "provider_code": 404,
+      "provider_message": "This symbol is available starting with the Grow or Venture plan. Consider upgrading now at [URL REDACTED]",
+      "identity": {},
+      "stop_reason": "reported_credits_low"
+    }
+  ]
+}

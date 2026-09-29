@@ -45,6 +45,44 @@ class ProviderError(RuntimeError):
     """A remote provider failed validation or could not supply required data."""
 
 
+class ProviderAccessError(ProviderError):
+    """The provider explicitly denied this instrument under the current plan."""
+
+
+def check_provider_access(response):
+    """Classify the documented denial without exposing an untrusted error body."""
+    if response.status_code < 400:
+        return
+    try:
+        payload = response.json()
+    except ValueError:
+        return
+    message = payload.get("message", "") if isinstance(payload, dict) else ""
+    if isinstance(message, str) and "available starting with the" in message.lower() and "plan" in message.lower():
+        raise ProviderAccessError("Twelve Data subscription does not include this instrument")
+
+
+def validate_identity(data, symbol, require=False):
+    """Reject cross-listed instruments before labelling prices as NSE/INR."""
+    if not isinstance(data, dict):
+        raise ProviderError("Provider returned invalid instrument metadata")
+    expected = {"symbol": symbol, "exchange": "NSE", "currency": "INR"}
+    for field, value in expected.items():
+        actual = data.get(field)
+        if (require and actual is None) or (actual is not None and actual != value):
+            raise ProviderError("Provider instrument identity does not match NSE/INR request")
+
+
+def validate_ohlcv(prices, volume):
+    if not all(math.isfinite(float(value)) and value > 0 for value in prices.values()):
+        raise ValueError("invalid OHLC")
+    if prices["high"] < max(prices.values()) or prices["low"] > min(prices.values()):
+        raise ValueError("inconsistent OHLC")
+    if volume is not None and (isinstance(volume, bool) or Decimal(str(volume)) < 0
+                               or Decimal(str(volume)) != int(volume)):
+        raise ValueError("invalid volume")
+
+
 class TTLCache:
     def __init__(self):
         self._items = {}
@@ -95,25 +133,20 @@ class RealMarketDataProvider(MarketDataProvider):
                 if response.status_code == 429:
                     time.sleep(8)
                     continue
+                check_provider_access(response)
                 response.raise_for_status()
                 payload = response.json()
                 if not isinstance(payload, dict) or payload.get("status") == "error" or payload.get("code"):
-                    raise ProviderError(f"Twelve Data rejected request: {payload.get('message', 'invalid response')}")
+                    # Provider bodies are untrusted and occasionally echo request
+                    # details. Never propagate them into API responses or audit logs.
+                    raise ProviderError("Twelve Data rejected request")
                 return payload
             except (httpx.HTTPError, ValueError) as error:
                 last_error = error
                 if getattr(getattr(error, "response", None), "status_code", None) == 429 and attempt < 3:
                     time.sleep(8)
                     continue
-                detail = None
-                resp = getattr(error, "response", None)
-                if resp is not None:
-                    try:
-                        detail = resp.json().get("message")
-                    except Exception:
-                        pass
-                err_msg = f": {detail}" if detail else f": {type(error).__name__}"
-                raise ProviderError(f"Twelve Data request failed{err_msg}") from error
+                raise ProviderError(f"Twelve Data request failed: {type(error).__name__}") from error
         raise ProviderError("Twelve Data rate limit exceeded after retries") from last_error
 
     @staticmethod
@@ -122,14 +155,26 @@ class RealMarketDataProvider(MarketDataProvider):
             raise ProviderError("Symbol is outside the configured NSE universe")
         return f"{symbol}:NSE"
 
-    def quote(self, symbol):
+    def quote(self, symbol, refresh=False):
         def load():
             data = self._get(
                 "/quote", symbol=self._symbol(symbol), interval="1min", timezone="UTC"
             )
             retrieved = datetime.now(UTC)
-            market_time = _utc(data.get("timestamp") or data.get("datetime"))
-            close = Decimal(str(data.get("close")))
+            try:
+                validate_identity(data, symbol, require=True)
+                market_time = _utc(data.get("timestamp") or data.get("datetime"))
+                close = Decimal(str(data.get("close")))
+                if not close.is_finite() or close <= 0:
+                    raise ValueError("invalid close")
+                prices = {name: Decimal(str(data[name])) for name in ("open", "high", "low", "close")}
+                validate_ohlcv(prices, data.get("volume"))
+                if market_time > retrieved:
+                    raise ValueError("future quote")
+                if not isinstance(data.get("is_market_open", False), bool):
+                    raise ValueError("invalid session status")
+            except (KeyError, TypeError, ValueError, ArithmeticError, ProviderError) as error:
+                raise ProviderError("Twelve Data returned an invalid quote") from error
             delay = max(0, int((retrieved - market_time).total_seconds()))
             return Observation(
                 symbol=symbol,
@@ -148,7 +193,13 @@ class RealMarketDataProvider(MarketDataProvider):
                 delayed=delay > 60,
                 delay_seconds=delay,
             )
-        return self.cache.get_or_load(("quote", symbol), settings.market_cache_ttl_seconds, load)
+        return self.cache.get_or_load(
+            ("quote", symbol), 0 if refresh else settings.market_cache_ttl_seconds, load
+        )
+
+    def quote_for_execution(self, symbol):
+        """Fetch a new provider observation before authorizing any paper fill."""
+        return self.quote(symbol, refresh=True)
 
     def candles(self, symbol, days=260, interval="1day"):
         def load():
@@ -159,18 +210,28 @@ class RealMarketDataProvider(MarketDataProvider):
             values = data.get("values")
             if not isinstance(values, list) or not values:
                 raise ProviderError("Twelve Data returned no historical candles")
+            validate_identity(data.get("meta", {}), symbol, require=True)
             candles = []
             for row in values:
-                candles.append({
-                    # Twelve Data documents that daily intervals remain in the
-                    # exchange timezone even when timezone=UTC is requested.
-                    "timestamp": _utc(row["datetime"], ZoneInfo("Asia/Kolkata")).isoformat(),
-                    "open": float(row["open"]), "high": float(row["high"]),
-                    "low": float(row["low"]), "close": float(row["close"]),
-                    "volume": int(row["volume"]) if row.get("volume") is not None else None,
-                    "provider": self.provider, "source": "Twelve Data /time_series",
-                    "retrieved_at": datetime.now(UTC).isoformat(), "delayed": True,
-                })
+                try:
+                    prices = {name: float(row[name]) for name in ("open", "high", "low", "close")}
+                    validate_ohlcv(prices, row.get("volume"))
+                    timestamp = _utc(row["datetime"], ZoneInfo("Asia/Kolkata") if interval in {"1day", "1week", "1month"} else UTC)
+                    if timestamp > datetime.now(UTC):
+                        raise ValueError("future candle")
+                    if candles and timestamp.isoformat() <= candles[-1]["timestamp"]:
+                        raise ValueError("duplicate or unordered candle")
+                    candles.append({
+                        # Twelve Data documents that daily intervals remain in the
+                        # exchange timezone even when timezone=UTC is requested.
+                        "timestamp": timestamp.isoformat(),
+                        **prices,
+                        "volume": int(row["volume"]) if row.get("volume") is not None else None,
+                        "provider": self.provider, "source": "Twelve Data /time_series",
+                        "retrieved_at": datetime.now(UTC).isoformat(), "delayed": True,
+                    })
+                except (KeyError, TypeError, ValueError, ArithmeticError) as error:
+                    raise ProviderError("Twelve Data returned an invalid historical candle") from error
             return candles
         return self.cache.get_or_load(
             ("candles", symbol, days, interval), settings.history_cache_ttl_seconds, load
@@ -211,11 +272,21 @@ class MarketScanner:
     def scan(self, universe, provider):
         queue = []
         for symbol in universe:
-            history = provider.history(symbol)
-            change = history[-1] / history[-21] - 1
+            try:
+                history = provider.history(symbol)
+                if len(history) < 21:
+                    raise ProviderError("Insufficient history for scanner")
+                change = history[-1] / history[-21] - 1
+            except ProviderError as error:
+                denied = isinstance(error, ProviderAccessError)
+                queue.append({"symbol": symbol, "status": "UNAVAILABLE", "research_priority": 0,
+                              "reason_code": "SUBSCRIPTION_REQUIRED" if denied else "PROVIDER_UNAVAILABLE",
+                              "reason": "Twelve Data subscription does not include this instrument" if denied else "Market data unavailable"})
+                continue
             queue.append(
                 {
                     "symbol": symbol,
+                    "status": "AVAILABLE",
                     "research_priority": round(abs(change), 4),
                     "reason": (
                         "20-session movement; research priority only, not trading permission"

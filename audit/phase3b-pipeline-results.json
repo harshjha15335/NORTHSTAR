@@ -1,0 +1,326 @@
+{
+  "kind": "phase3b_real_provider_to_paper_pipeline",
+  "started_at": "2026-09-29T13:03:00.785074+00:00",
+  "finished_at": "2026-09-29T13:03:11.697553+00:00",
+  "status": "blocked_or_no_trade",
+  "paper_only": true,
+  "isolation": "temporary SQLite; removed after report capture",
+  "provider": {
+    "market": "Twelve Data",
+    "research": "Twelve Data and NewsAPI",
+    "decision": "Gemini through OpenAI-compatible adapter",
+    "decision_host": "generativelanguage.googleapis.com",
+    "decision_model": "gemini-3.5-flash-lite"
+  },
+  "symbols": [
+    "INFY"
+  ],
+  "effective_config": {
+    "mode": "APPROVAL",
+    "strategy_capital": "5000",
+    "max_single_order_percentage": "0.10",
+    "maximum_market_data_age_seconds": 120,
+    "minimum_confidence_threshold": "0.65",
+    "broker_provider": "paper"
+  },
+  "quota_preflight": {
+    "status": "sufficient",
+    "credits_left": "7",
+    "daily_credits_left": 791
+  },
+  "http_requests": [
+    {
+      "host": "api.twelvedata.com",
+      "endpoint": "/quote",
+      "http_status": 200
+    },
+    {
+      "host": "api.twelvedata.com",
+      "endpoint": "/profile",
+      "http_status": 200
+    },
+    {
+      "host": "api.twelvedata.com",
+      "endpoint": "/statistics",
+      "http_status": 200
+    },
+    {
+      "host": "api.twelvedata.com",
+      "endpoint": "/income_statement",
+      "http_status": 200
+    },
+    {
+      "host": "newsapi.org",
+      "endpoint": "/v2/everything",
+      "http_status": 200
+    },
+    {
+      "host": "api.twelvedata.com",
+      "endpoint": "/time_series",
+      "http_status": 200
+    },
+    {
+      "host": "generativelanguage.googleapis.com",
+      "endpoint": "/v1beta/openai/chat/completions",
+      "http_status": 200
+    },
+    {
+      "host": "api.twelvedata.com",
+      "endpoint": "/quote",
+      "http_status": 200
+    }
+  ],
+  "request_limit": "1 usage preflight + 8 pipeline requests",
+  "results": [
+    {
+      "symbol": "INFY",
+      "initial_quote": {
+        "symbol": "INFY",
+        "price": "1015.40002",
+        "market_timestamp": "2026-09-29T09:45:00Z",
+        "retrieved_at": "2026-09-29T13:03:04.041881Z",
+        "session_open": false,
+        "delayed": true,
+        "delay_seconds": 11884,
+        "provider": "Twelve Data",
+        "mock": false
+      },
+      "initial_market_age_seconds": 11884.041881,
+      "production": {
+        "status": "blocked_in_runtime_analysis",
+        "error": {
+          "type": "ValueError",
+          "detail": "Details omitted from public audit"
+        },
+        "freshness_gate_failed": true,
+        "proposal": null,
+        "source_count": 0,
+        "initial_risk_result": null,
+        "approval_result": null
+      },
+      "diagnostic": {
+        "label": "read_only_diagnostic_after_production_block",
+        "stages": {
+          "fundamentals": {
+            "status": "completed"
+          },
+          "news": {
+            "status": "completed"
+          },
+          "history": {
+            "status": "completed"
+          },
+          "technical": {
+            "status": "completed"
+          },
+          "signal_quant": {
+            "status": "completed"
+          },
+          "portfolio_risk": {
+            "status": "completed"
+          },
+          "gemini_decision": {
+            "status": "completed"
+          }
+        },
+        "source_ids": [
+          "twelvedata-fundamental-INFY-2026-09-29",
+          "market-INFY",
+          "history-INFY",
+          "newsapi-98e400db7c352364",
+          "newsapi-469b752c262f2c47",
+          "newsapi-12c41da4376b2ed4",
+          "newsapi-46ebcc21ecf04378",
+          "newsapi-9ea6e560d7a7d43a",
+          "newsapi-b7d8a10074b1e42b",
+          "newsapi-a116492c5190eeb5",
+          "newsapi-ff2afe6c11f351ff",
+          "newsapi-e2f1284797bc42b7",
+          "newsapi-9c4d076b76e820db",
+          "newsapi-1fc9cdc1bd0cb1af",
+          "newsapi-52496712218d0d36",
+          "newsapi-71a1434cac92d36f",
+          "newsapi-4a73de462968d11c",
+          "newsapi-55011b2fb311c007",
+          "newsapi-e4f8c6c8f1e5506f",
+          "newsapi-84c6f37b8ad8a596",
+          "newsapi-f604b8cebfa6a7a9",
+          "newsapi-6d822c5af1d76465",
+          "newsapi-003f25427e830e91",
+          "newsapi-8fa61b0397179332",
+          "newsapi-da5e2f38e3d99adf",
+          "newsapi-acaaa6ce9d7c3df5",
+          "newsapi-36b3578ec67b74d5",
+          "newsapi-a90464f101366b37"
+        ],
+        "source_count": 28,
+        "historical_candle_count": 260,
+        "news_story_count": 25,
+        "model": {
+          "status": "completed",
+          "reason": null,
+          "error": null,
+          "action": "NO_ACTION",
+          "confidence": "1",
+          "proposed_quantity": 0
+        },
+        "guard": {
+          "status": "evaluated_read_only",
+          "error": null,
+          "latest_quote": {
+            "symbol": "INFY",
+            "price": "1015.40002",
+            "market_timestamp": "2026-09-29T09:45:00Z",
+            "retrieved_at": "2026-09-29T13:03:11.687550Z",
+            "session_open": false,
+            "delayed": true,
+            "delay_seconds": 11891,
+            "provider": "Twelve Data",
+            "mock": false
+          },
+          "evaluation": {
+            "passed": false,
+            "checks": [
+              {
+                "name": "fresh_proposal",
+                "status": "PASS"
+              },
+              {
+                "name": "mode",
+                "status": "PASS"
+              },
+              {
+                "name": "live_trading",
+                "status": "PASS"
+              },
+              {
+                "name": "kill_switch",
+                "status": "PASS"
+              },
+              {
+                "name": "allowlist",
+                "status": "PASS"
+              },
+              {
+                "name": "instrument",
+                "status": "PASS"
+              },
+              {
+                "name": "fresh_market_data",
+                "status": "FAIL"
+              },
+              {
+                "name": "price",
+                "status": "PASS"
+              },
+              {
+                "name": "quantity",
+                "status": "FAIL"
+              },
+              {
+                "name": "action",
+                "status": "FAIL"
+              },
+              {
+                "name": "sufficient_cash",
+                "status": "PASS"
+              },
+              {
+                "name": "strategy_capital",
+                "status": "PASS"
+              },
+              {
+                "name": "max_order",
+                "status": "PASS"
+              },
+              {
+                "name": "max_position",
+                "status": "PASS"
+              },
+              {
+                "name": "cash_reserve",
+                "status": "PASS"
+              },
+              {
+                "name": "max_positions",
+                "status": "PASS"
+              },
+              {
+                "name": "max_daily_trades",
+                "status": "PASS"
+              },
+              {
+                "name": "daily_loss",
+                "status": "PASS"
+              },
+              {
+                "name": "drawdown",
+                "status": "PASS"
+              },
+              {
+                "name": "tradeable",
+                "status": "PASS"
+              },
+              {
+                "name": "market_session",
+                "status": "FAIL"
+              },
+              {
+                "name": "price_deviation",
+                "status": "PASS"
+              },
+              {
+                "name": "no_duplicate_pending",
+                "status": "PASS"
+              },
+              {
+                "name": "idempotency",
+                "status": "PASS"
+              },
+              {
+                "name": "broker_healthy",
+                "status": "PASS"
+              },
+              {
+                "name": "broker_verified",
+                "status": "PASS"
+              },
+              {
+                "name": "no_short_selling",
+                "status": "PASS"
+              },
+              {
+                "name": "confidence",
+                "status": "PASS"
+              },
+              {
+                "name": "ledger_consistent",
+                "status": "PASS"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "database_snapshot": {
+    "record_counts": {
+      "ResearchSnapshot": 0,
+      "TradeProposal": 0,
+      "RiskEvaluation": 0,
+      "RiskCheck": 0,
+      "Order": 0,
+      "Fill": 0,
+      "AuditEvent": 2
+    },
+    "proposal_statuses": [],
+    "order_statuses": [],
+    "fill_count": 0,
+    "audit_event_types": [
+      "XAI_RESPONSE_INVALID",
+      "RESEARCH_STARTED"
+    ],
+    "cash": "5000.000000",
+    "positions": []
+  }
+}

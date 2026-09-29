@@ -43,15 +43,32 @@ class Runtime:
             )
         try:
             quote = self.market.quote(symbol)
-            age_seconds = max(0, (now() - quote.market_timestamp).total_seconds())
-            if age_seconds > config.maximum_market_data_age:
+            age_seconds = (now() - quote.market_timestamp).total_seconds()
+            if not 0 <= age_seconds <= config.maximum_market_data_age:
                 raise ValueError("Market observation is stale")
             fundamental = FundamentalAnalysisAgent().analyze(symbol, self.research)
             news = NewsAnalysisAgent().analyze(symbol, self.research)
             technical = TechnicalAnalysisAgent().analyze(symbol, self.market)
-            quant = QuantEngine().backtest(self.market.history(symbol))
+            quant = QuantEngine().backtest(
+                self.market.history(symbol), data_mode="mock" if quote.mock else "live",
+                source="MOCK synthetic daily closes" if quote.mock else f"{quote.provider} historical closes",
+            )
             portfolio_risk = PortfolioRiskAgent().analyze(portfolio, positions)
             sources = list(fundamental["sources"])
+            sources.append({
+                "id": f"market-{symbol}", "source": quote.source, "provider": quote.provider,
+                "retrieved_at": quote.retrieved_at.isoformat(),
+                "market_timestamp": quote.market_timestamp.isoformat(),
+            })
+            if not quote.mock and hasattr(self.market, "candles"):
+                candles = self.market.candles(symbol)
+                if candles:
+                    sources.append({
+                        "id": f"history-{symbol}", "source": candles[-1]["source"],
+                        "provider": candles[-1]["provider"], "retrieved_at": candles[-1]["retrieved_at"],
+                        "first_candle": candles[0]["timestamp"], "last_candle": candles[-1]["timestamp"],
+                        "candle_count": len(candles),
+                    })
             sources.extend(
                 {
                     "id": story.get("id") or f"news-{symbol}-{index}",
@@ -85,6 +102,7 @@ class Runtime:
                     "analysis_generated_at": generated_at.isoformat(),
                 },
                 "source_ids": source_ids,
+                "sources": sources,
                 "held": any(p["symbol"] == symbol for p in positions),
                 "positions": positions,
                 "portfolio": portfolio,
@@ -97,15 +115,17 @@ class Runtime:
             provider = self.ai or (
                 XAIProvider() if config.llm_provider == "xai" else MockAIProvider()
             )
+            ai_identity = getattr(provider, "identity", {"provider": "Mock AI", "model": "deterministic"})
             with db.transaction() as session:
                 if config.llm_provider == "xai":
-                    audit(session, "XAI_REQUEST_STARTED", "Structured xAI decision requested", cycle_id, symbol=symbol)
+                    audit(session, "XAI_REQUEST_STARTED", f"Structured {ai_identity['provider']} decision requested", cycle_id, symbol=symbol, metadata=ai_identity)
             proposal = DecisionAgent().decide(provider, evidence)
             bundle = {
                 "symbol": symbol,
                 "timestamp": generated_at.isoformat(),
                 "generated_at": generated_at.isoformat(),
                 "mock": bool(quote.mock),
+                "quote": quote.model_dump(mode="json"),
                 "data_freshness": evidence["data_freshness"],
                 "fundamental": fundamental,
                 "technical": technical,
@@ -113,6 +133,7 @@ class Runtime:
                 "quant": quant,
                 "portfolio_risk": portfolio_risk,
                 "decision": proposal.model_dump(mode="json"),
+                "ai_provider": ai_identity,
                 "sources": sources,
             }
             with db.transaction() as session:
@@ -136,7 +157,7 @@ class Runtime:
                     ),
                 )
                 if config.llm_provider == "xai":
-                    audit(session, "XAI_RESPONSE_RECEIVED", "Validated structured xAI decision", cycle_id, proposal.proposal_id, symbol)
+                    audit(session, "XAI_RESPONSE_RECEIVED", f"Validated structured {ai_identity['provider']} decision", cycle_id, proposal.proposal_id, symbol, metadata=ai_identity)
                 audit(
                     session,
                     "MANUAL_ANALYSIS_COMPLETED" if manual else "AI_DECISION_RECEIVED",
@@ -198,6 +219,11 @@ class Runtime:
                 )
             for candidate in candidates:
                 symbol = candidate["symbol"]
+                if candidate.get("status") == "UNAVAILABLE":
+                    with db.transaction() as session:
+                        audit(session, "MARKET_DATA_UNAVAILABLE", candidate["reason"], cycle_id, symbol=symbol, metadata=candidate)
+                    outcomes.append({"symbol": symbol, "status": "UNAVAILABLE", "reason": candidate["reason"], "reason_code": candidate.get("reason_code", "PROVIDER_UNAVAILABLE")})
+                    continue
                 with db.transaction() as session:
                     if session.get(db.StrategyConfig, 1).kill_switch:
                         outcomes.append({"symbol": symbol, "status": "STOPPED"})
@@ -205,7 +231,7 @@ class Runtime:
                     audit(
                         session,
                         "RESEARCH_STARTED",
-                        f"Researching {symbol} with labelled MOCK data",
+                        f"Researching {symbol} with labelled {settings.data_mode.upper()} data",
                         cycle_id,
                         symbol=symbol,
                     )

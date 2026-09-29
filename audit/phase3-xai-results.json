@@ -1,0 +1,11 @@
+{
+  "checked_at": "2026-09-27T11:00:02.162624+00:00",
+  "kind": "real_xai_minimal_structured_connectivity",
+  "configured_host": "generativelanguage.googleapis.com",
+  "configured_model": "gemini-3.5-flash-lite",
+  "network_requests": 0,
+  "paper_only": true,
+  "scope": "Connectivity and tiny structured output only; no market evidence or trading decision.",
+  "status": "blocked",
+  "reason": "Effective configuration is not the official xAI endpoint and a Grok model"
+}

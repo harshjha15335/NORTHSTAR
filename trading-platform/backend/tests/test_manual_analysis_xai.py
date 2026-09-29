@@ -136,6 +136,49 @@ def test_xai_exhausted_timeout_retries_fail_closed(monkeypatch):
     assert len(fake.calls) == 3
 
 
+@pytest.mark.parametrize("status", [400, 401, 403, 404, 429, 500, 502, 503])
+def test_xai_http_failure_matrix_is_sanitized(monkeypatch, status):
+    monkeypatch.setattr(settings, "xai_api_key", "secret-test-key")
+    monkeypatch.setattr(settings, "xai_max_retries", 1)
+    responses = [FakeResponse(status, {"error": "secret-test-key"}) for _ in range(2)]
+    provider = XAIProvider(client=FakeClient(responses), sleep=lambda _: None)
+    with pytest.raises(XAIProviderError) as caught:
+        provider.propose({"symbol": "ITC"})
+    assert "secret-test-key" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "",
+        "null",
+        "leading prose {\"action\":\"BUY\"}",
+        "{\"action\":\"BUY\"} trailing prose",
+        "{}",
+        "[]",
+        "💥" * 1000,
+    ],
+)
+def test_xai_unstructured_output_matrix_fails_closed(monkeypatch, content):
+    monkeypatch.setattr(settings, "xai_api_key", "secret-test-key")
+    fake = FakeClient([FakeResponse(200, {"choices": [{"message": {"content": content}}]})])
+    with pytest.raises(XAIProviderError, match="invalid structured response"):
+        XAIProvider(client=fake, sleep=lambda _: None).propose({"symbol": "ITC"})
+
+
+def test_xai_accepts_only_valid_json_inside_markdown_fence(monkeypatch):
+    monkeypatch.setattr(settings, "xai_api_key", "secret-test-key")
+    proposal = MockAIProvider().propose(
+        {"symbol": "ITC", "cycle_id": "fenced", "quote": {"price": "420"}, "held": False, "technical": {"daily_trend": "UPTREND"}}
+    )
+    content = f"```json\n{proposal.model_dump_json()}\n```"
+    result = XAIProvider(
+        client=FakeClient([FakeResponse(200, {"choices": [{"message": {"content": content}}]})]),
+        sleep=lambda _: None,
+    ).propose({"symbol": "ITC", "cycle_id": "fenced"})
+    assert result.symbol == "ITC"
+
+
 def test_prompt_injection_stays_inside_untrusted_evidence(monkeypatch):
     monkeypatch.setattr(settings, "xai_api_key", "secret-test-key")
     proposal = MockAIProvider().propose(

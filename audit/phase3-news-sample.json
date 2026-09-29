@@ -1,0 +1,33 @@
+{
+  "provider": "NewsAPI",
+  "requested_at": "2026-09-28T12:25:54.544799+00:00",
+  "http_status": 200,
+  "latency_ms": 1297,
+  "requests": 1,
+  "articles": [
+    {
+      "headline": "Should you buy PB Fintech, Turtlemint after nearly 40% crash in two days?",
+      "publisher": "BusinessLine",
+      "published_at": "2026-09-26T16:46:28Z",
+      "url": "https://www.thehindubusinessline.com/portfolio/stock-fundamental-analysis-india/pb-fintech-hdfc-life-sbi-life-irdai-commission-caps/article71512136.ece",
+      "classification": "SECTOR",
+      "note": "Manual headline/URL classification; full article claims not audited; not direct company evidence"
+    },
+    {
+      "headline": "Sensex today | Stock Market Highlights: Sensex gains 315 pts, Nifty ends at 23,140 as oil prices bite; Rupee closes at 95.80/$",
+      "publisher": "BusinessLine",
+      "published_at": "2026-09-25T10:36:08Z",
+      "url": "https://www.thehindubusinessline.com/markets/sensex-nifty50-today-stock-market-highlights-25-september-2026/article71503684.ece",
+      "classification": "MARKET",
+      "note": "Manual headline/URL classification; full article claims not audited; not direct company evidence"
+    },
+    {
+      "headline": "Sensex, Nifty slipped into negative territory; European shares bounce back",
+      "publisher": "Business Standard",
+      "published_at": "2026-09-25T08:34:02Z",
+      "url": "https://www.business-standard.com/markets/capital-market-news/sensex-nifty-slipped-into-negative-territory-european-shares-bounce-back-126092500590_1.html",
+      "classification": "MARKET",
+      "note": "Manual headline/URL classification; full article claims not audited; not direct company evidence"
+    }
+  ]
+}

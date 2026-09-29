@@ -41,7 +41,7 @@ class NewsStory(StrictModel):
     headline: str
     source: str
     published_at: datetime
-    event_at: datetime
+    event_at: datetime | None
     retrieved_at: datetime
     summary: str
     investor_relevance: str

@@ -6,6 +6,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
 from pydantic import ValidationError
@@ -318,6 +319,7 @@ def test_two_processes_cannot_fill_same_proposal_twice(isolated_db):
     )
     env = os.environ.copy()
     env["DATABASE_URL"] = str(db.engine.url)
+    env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
     processes = [
         subprocess.Popen(
             [sys.executable, "-c", worker, proposal_id],
@@ -431,6 +433,7 @@ def test_two_processes_cannot_start_same_cycle(isolated_db):
     )
     env = os.environ.copy()
     env["DATABASE_URL"] = str(db.engine.url)
+    env["PYTHONPATH"] = str(Path(__file__).resolve().parents[1])
     cycle_id = "independent-concurrent-cycle"
     processes = [
         subprocess.Popen(

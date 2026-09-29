@@ -128,7 +128,11 @@ class ExecutionService:
             and o.status in ("PENDING", "SUBMITTED", "UNKNOWN")
             for o in context["orders"]
         )
-        quote = self.market.quote(proposal.symbol)
+        quote_reader = (
+            getattr(self.market, "quote_for_execution", self.market.quote)
+            if executing else self.market.quote
+        )
+        quote = quote_reader(proposal.symbol)
         result = self.risk.evaluate(proposal, quote, context)
         record(
             session,
@@ -180,7 +184,7 @@ class ExecutionService:
                     proposal.symbol,
                 )
                 return {"status": row.status, "risk": result.model_dump(mode="json")}
-            if config.mode == "APPROVAL":
+            if config.mode == "APPROVAL" and not approved:
                 row.status = "PENDING_APPROVAL"
                 return {"status": row.status, "risk": result.model_dump(mode="json")}
             order_id = str(uuid4())

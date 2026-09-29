@@ -7,6 +7,8 @@ def moving_average(values, period):
 
 
 def technical(history):
+    if len(history) < 200 or any(not math.isfinite(value) or value <= 0 for value in history):
+        raise ValueError("At least 200 valid positive daily closes required for technical analysis")
     returns = [b / a - 1 for a, b in zip(history, history[1:])]
     weekly = history[4::5]
     return {
@@ -61,7 +63,7 @@ def metrics(trade_returns, equity):
 
 
 class QuantEngine:
-    def backtest(self, prices):
+    def backtest(self, prices, *, data_mode="mock", source=None):
         if len(prices) < 60 or any(not math.isfinite(p) or p <= 0 for p in prices):
             raise ValueError("At least 60 valid positive daily closes required")
         cash, units, entry = 1.0, 0.0, 0.0
@@ -87,9 +89,17 @@ class QuantEngine:
             "strategy": "sma_20_50",
             "benchmark_return": prices[-1] / prices[51] - 1,
             "regime_performance": {},
-            "interpretation": "Calculated from synthetic daily closes; not investment evidence.",
+            "interpretation": (
+                "Calculated from synthetic daily closes; not investment evidence."
+                if data_mode == "mock" else
+                "Historical simulation on provider closes; not a prediction or probability of profit."
+                if data_mode == "live" else
+                "Calculated from user-supplied closes; provenance is not independently verified."
+            ),
             "weaknesses": [
-                "Synthetic history",
+                "Synthetic history" if data_mode == "mock" else
+                "Provider history; corporate-action adjustments not verified" if data_mode == "live" else
+                "User-supplied data provenance unverified",
                 "Single asset",
                 "Regime sample insufficient",
                 "0.1% cost each side; no liquidity model",
@@ -97,5 +107,7 @@ class QuantEngine:
             ],
             "potential_tests": ["Validate on unseen real historical data"],
             "equity_curve": equity,
-            "mock": True,
+            "mock": data_mode == "mock",
+            "data_mode": data_mode.upper(),
+            "source": source or ("MOCK synthetic daily closes" if data_mode == "mock" else "USER_SUPPLIED"),
         }
