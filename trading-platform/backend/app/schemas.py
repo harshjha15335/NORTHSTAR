@@ -30,6 +30,13 @@ class StrategyConfig(StrictModel):
     minimum_confidence_threshold: Decimal = Field(default=Decimal(".65"), ge=0, le=1)
     maximum_market_data_age: int = Field(default=120, ge=1, le=604800)
     max_price_deviation_percentage: Decimal = Field(default=Decimal(".02"), gt=0, le=Decimal(".1"))
+    # Automatic exits, enforced deterministically every cycle. None disables a rule.
+    stop_loss_percentage: Decimal | None = Field(default=Decimal(".05"), gt=0, le=Decimal(".5"))
+    take_profit_percentage: Decimal | None = Field(default=Decimal(".10"), gt=0, le=5)
+    trailing_stop_percentage: Decimal | None = Field(default=None, gt=0, le=Decimal(".5"))
+    max_holding_days: int | None = Field(default=30, ge=1, le=3650)
+    # With live data, scheduled cycles run only during NSE cash-market hours.
+    trading_hours_only: bool = True
     scheduler_enabled: bool = False
     scheduler_interval_minutes: int = Field(default=15, ge=1, le=1440)
     llm_provider: Literal["mock", "xai"] = "mock"

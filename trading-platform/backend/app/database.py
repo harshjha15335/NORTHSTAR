@@ -32,6 +32,9 @@ class Position(Base):
     average_cost: Mapped[Decimal] = mapped_column(Numeric(20, 6))
     thesis: Mapped[str] = mapped_column(String)
     invalidation: Mapped[list] = mapped_column(JSON)
+    # Exit tracking; NULL for positions opened before migration 0002.
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    peak_price: Mapped[Decimal | None] = mapped_column(Numeric(20, 6), nullable=True)
 
 
 class RecordMixin:

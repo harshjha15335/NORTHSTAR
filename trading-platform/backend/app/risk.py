@@ -112,18 +112,18 @@ class RiskEngine:
         )
         check(
             "max_daily_trades",
-            context["daily_trades"] < config.max_trades_per_day,
-            "Daily filled-order limit (Asia/Kolkata trading date)",
+            not buy or context["daily_trades"] < config.max_trades_per_day,
+            "Daily filled-order limit (Asia/Kolkata trading date); risk-reducing sells exempt",
         )
         check(
             "daily_loss",
-            context["daily_loss"] < config.max_daily_loss_percentage,
-            "Daily equity loss must remain below limit",
+            not buy or context["daily_loss"] < config.max_daily_loss_percentage,
+            "Daily equity loss must remain below limit to add risk; sells may still exit",
         )
         check(
             "drawdown",
-            context["drawdown"] < config.max_total_drawdown_percentage,
-            "Peak-to-current portfolio drawdown below limit",
+            not buy or context["drawdown"] < config.max_total_drawdown_percentage,
+            "Peak-to-current drawdown must remain below limit to add risk; sells may still exit",
         )
         check("tradeable", observation.tradeable, "Instrument is tradeable")
         check(

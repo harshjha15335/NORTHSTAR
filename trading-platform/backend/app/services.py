@@ -164,7 +164,7 @@ class ExecutionService:
             if row.status not in ("PROPOSED", "PENDING_APPROVAL"):
                 raise ValueError("Proposal is already resolved")
             proposal = TradeProposal.model_validate(
-                {k: v for k, v in row.data.items() if k != "risk"}
+                {k: v for k, v in row.data.items() if k not in ("risk", "exit_rule")}
             )
             config = StrategyConfig.model_validate(session.get(db.StrategyConfig, 1).config)
             if row.status == "PENDING_APPROVAL" and not approved:
@@ -285,6 +285,8 @@ class ExecutionService:
                             average_cost=price,
                             thesis=proposal.thesis,
                             invalidation=proposal.invalidation_conditions,
+                            opened_at=now(),
+                            peak_price=price,
                         )
                     )
             else:

@@ -1,9 +1,12 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from sqlalchemy import select
+
 from . import database as db
 from .agents import DecisionAgent, MockAIProvider, XAIProvider
 from .config import settings
+from .exits import exit_proposal, exit_trigger
 from .market_data import MarketScanner, market_provider
 from .quant import QuantEngine
 from .research import (
@@ -173,6 +176,41 @@ class Runtime:
                 audit(session, event, f"Analysis failed closed ({type(error).__name__})", cycle_id, symbol=symbol)
             raise
 
+    def review_positions(self, cycle_id):
+        """Apply deterministic exit rules to every open position before new research."""
+        outcomes = []
+        with db.Session() as session:
+            symbols = [p.symbol for p in session.scalars(select(db.Position)).all()]
+        for symbol in symbols:
+            try:
+                quote = self.market.quote(symbol)
+            except Exception as error:
+                with db.transaction() as session:
+                    audit(session, "EXIT_REVIEW_FAILED", f"No exit review: quote unavailable ({type(error).__name__})", cycle_id, symbol=symbol)
+                outcomes.append({"symbol": symbol, "status": "EXIT_REVIEW_FAILED"})
+                continue
+            at = now()
+            with db.transaction() as session:
+                position = session.get(db.Position, symbol)
+                if position is None or position.quantity <= 0:
+                    continue
+                config = StrategyConfig.model_validate(session.get(db.StrategyConfig, 1).config)
+                if position.peak_price is None or quote.price > position.peak_price:
+                    position.peak_price = quote.price
+                trigger = exit_trigger(position, quote.price, config, at)
+                if trigger is None:
+                    continue
+                rule, reason = trigger
+                proposal = exit_proposal(position, quote, cycle_id, rule, reason, at)
+                record(session, db.TradeProposal, {**proposal.model_dump(mode="json"), "exit_rule": rule},
+                       key=proposal.proposal_id, status="PROPOSED")
+                audit(session, "EXIT_TRIGGERED", f"{symbol}: {rule} - {reason}", cycle_id,
+                      proposal.proposal_id, symbol, metadata={"rule": rule})
+            outcome = self.execution.execute(proposal.proposal_id)
+            outcomes.append({"symbol": symbol, "proposal_id": proposal.proposal_id,
+                             "exit_rule": rule, **outcome})
+        return outcomes
+
     def run_agent_cycle(self, cycle_id=None):
         cycle_id = cycle_id or str(uuid4())
         with db.transaction() as session:
@@ -201,6 +239,9 @@ class Runtime:
         outcomes = []
         failure = None
         try:
+            exits = self.review_positions(cycle_id)
+            outcomes.extend(exits)
+            exited = {o["symbol"] for o in exits if o.get("status") == "FILLED"}
             with db.transaction() as session:
                 audit(
                     session,
@@ -219,6 +260,8 @@ class Runtime:
                 )
             for candidate in candidates:
                 symbol = candidate["symbol"]
+                if symbol in exited:
+                    continue  # Do not re-enter a position closed by an exit rule in the same cycle.
                 if candidate.get("status") == "UNAVAILABLE":
                     with db.transaction() as session:
                         audit(session, "MARKET_DATA_UNAVAILABLE", candidate["reason"], cycle_id, symbol=symbol, metadata=candidate)

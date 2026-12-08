@@ -3,10 +3,17 @@ from threading import RLock
 from apscheduler.schedulers.background import BackgroundScheduler
 
 from . import database as db
-from .schemas import StrategyConfig
+from .config import settings
+from .market_hours import nse_session_open
+from .schemas import StrategyConfig, now
 
 scheduler = BackgroundScheduler(timezone="Asia/Kolkata")
 _configure_lock = RLock()
+
+
+def should_skip(config, data_mode, at=None):
+    """Skip live-data cycles outside NSE hours: orders would fail the session check anyway."""
+    return config.trading_hours_only and data_mode == "live" and not nse_session_open(at or now())
 
 
 def configure(runtime):
@@ -18,6 +25,10 @@ def configure(runtime):
             return
 
         def monitor():
+            with db.Session() as session:
+                current = StrategyConfig.model_validate(session.get(db.StrategyConfig, 1).config)
+            if should_skip(current, settings.data_mode):
+                return
             try:
                 runtime.run_agent_cycle()
             except ValueError:
@@ -37,7 +48,7 @@ def configure(runtime):
             "cron",
             day_of_week="mon-fri",
             hour=9,
-            minute=0,
+            minute=20,
             id="pre_market",
             max_instances=1,
         )
@@ -46,7 +57,7 @@ def configure(runtime):
             "cron",
             day_of_week="mon-fri",
             hour=15,
-            minute=35,
+            minute=25,
             id="end_of_day",
             max_instances=1,
         )

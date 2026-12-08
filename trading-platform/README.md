@@ -174,20 +174,36 @@ The decision provider receives research and portfolio context. It has no broker 
 3. Reject the run if another cycle is active or the kill switch is enabled.
 4. Load and validate the stored strategy configuration.
 5. Record the opening portfolio snapshot and cycle-start audit event.
-6. Rank only the configured NSE cash-equity universe.
-7. For each candidate, check the kill switch again.
-8. Generate validated fundamental, news and technical analyses.
-9. Calculate backtest metrics in Python.
-10. Analyze current portfolio concentration and scenarios.
-11. Pass the bounded evidence package to the selected decision provider.
-12. Validate the returned `TradeProposal` and confirm its symbol and cycle identity.
-13. Persist research, decision and audit records.
-14. Send actionable BUY/SELL proposals to the deterministic risk engine.
-15. Execute an eligible PAPER order or stage it for APPROVAL.
-16. Persist order, fill and accounting results atomically for the paper simulator.
-17. Save the closing portfolio snapshot and release the cycle lock.
+6. Review every open position against the automatic exit rules (see below) and send any triggered full-quantity SELL through the risk engine and paper broker. A symbol exited this way is not re-researched in the same cycle.
+7. Rank only the configured NSE cash-equity universe.
+8. For each candidate, check the kill switch again.
+9. Generate validated fundamental, news and technical analyses.
+10. Calculate backtest metrics in Python.
+11. Analyze current portfolio concentration and scenarios.
+12. Pass the bounded evidence package to the selected decision provider.
+13. Validate the returned `TradeProposal` and confirm its symbol and cycle identity.
+14. Persist research, decision and audit records.
+15. Send actionable BUY/SELL proposals to the deterministic risk engine.
+16. Execute an eligible PAPER order or stage it for APPROVAL.
+17. Persist order, fill and accounting results atomically for the paper simulator.
+18. Save the closing portfolio snapshot and release the cycle lock.
 
 Candidate ranking is research priority only. It is never permission to trade. Most symbols can legitimately result in HOLD or NO_ACTION.
+
+### Automatic exits
+
+In PAPER mode the agent runs without supervision: it buys through the research and risk path and, at the start of every cycle, closes positions using deterministic rules in `backend/app/exits.py`. No model is consulted for these exits. Each rule can be switched off in Settings or by setting it to `null`.
+
+| Rule | Default | Sells the whole position when |
+| --- | --- | --- |
+| `stop_loss_percentage` | 5% | price is at or below average cost × (1 − stop) |
+| `take_profit_percentage` | 10% | price is at or above average cost × (1 + target) |
+| `trailing_stop_percentage` | off | the position has been in profit and price falls this far from its peak |
+| `max_holding_days` | 30 | the position has been open this many days |
+
+The peak price and open time are stored on each position (migration `0002`). Positions opened before that migration have no open time, so the holding-period rule does not apply to them until they are re-entered. A triggered exit creates a `SELL` proposal with an `EXIT_TRIGGERED` audit event and then passes every risk check. In APPROVAL mode it waits for approval like any other proposal. Because a sell can only reduce an owned position, sells are exempt from the daily-loss, drawdown and daily-trade-count limits; those limits still block buys. The kill switch, data freshness and market-session checks still block sells.
+
+With `trading_hours_only` (default on) and `DATA_MODE=live`, scheduled cycles are skipped outside NSE cash-market hours (09:15–15:30 IST, Monday–Friday). Exchange holidays are not modelled; on a holiday the provider reports the session closed and the market-session check blocks orders. The weekday "pre-market" and "end-of-day" jobs run at 09:20 and 15:25 IST so they fall inside the session.
 
 ## Agent controls
 

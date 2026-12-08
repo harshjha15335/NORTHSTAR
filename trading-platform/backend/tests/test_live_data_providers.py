@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -6,6 +6,11 @@ import pytest
 from app.market_data import ProviderError, RealMarketDataProvider, market_provider
 from app.research import RealResearchProvider
 from app.research_schemas import FundamentalAnalysis, NewsAnalysis
+
+
+def recent(hours):
+    """An ISO timestamp inside the 14-day news window, relative to now."""
+    return (datetime.now(UTC) - timedelta(hours=hours)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def client(handler, base_url="https://provider.test"):
@@ -109,7 +114,7 @@ def test_live_research_maps_fundamentals_and_deduplicates_news():
     article = {
         "title": "ITC reports an update",
         "url": "https://publisher.test/story",
-        "publishedAt": "2026-09-23T10:00:00Z",
+        "publishedAt": recent(26),
         "description": "A factual description.",
         "source": {"name": "Publisher"},
     }
@@ -172,14 +177,14 @@ def test_news_discards_active_and_credentialed_source_urls():
         {
             "title": "Injected source",
             "url": "javascript:alert(document.domain)",
-            "publishedAt": "2026-09-23T10:00:00Z",
+            "publishedAt": recent(26),
             "description": "<img src=x onerror=alert(1)>",
             "source": {"name": "<script>publisher</script>"},
         },
         {
             "title": "Credentialed source",
             "url": "https://user:password@publisher.test/story",
-            "publishedAt": "2026-09-23T11:00:00Z",
+            "publishedAt": recent(25),
             "source": {"name": "Publisher"},
         },
     ]

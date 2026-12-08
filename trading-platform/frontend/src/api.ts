@@ -132,6 +132,11 @@ export interface Settings {
   minimum_confidence_threshold: Money
   maximum_market_data_age: number
   max_price_deviation_percentage?: Money
+  stop_loss_percentage?: Money | null
+  take_profit_percentage?: Money | null
+  trailing_stop_percentage?: Money | null
+  max_holding_days?: number | null
+  trading_hours_only?: boolean
   scheduler_enabled?: boolean
   scheduler_interval_minutes?: number
   llm_provider?: string
