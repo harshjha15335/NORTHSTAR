@@ -297,6 +297,14 @@ Small orders are expensive. One ITC share at ₹420 costs about ₹17 (4.1%) to 
 
 The Analytics page and `GET /api/dashboard` (`analytics.performance`) report total charges paid, filled orders, closed trades with their exit reason (each automatic rule or `AI_DECISION`), wins, losses and realized P&L per reason, the agent's decision counts, proposal outcomes and the most common risk checks that blocked orders.
 
+### Rule-based decision provider and agent replay
+
+Setting the LLM provider to **Rule-based trend policy** (`llm_provider: "rules"`) runs the agent without a model or API key. It buys when the 20-session average is above the 50-session average, the price is above the 50-session average and the 20-session return is positive, and sells when the price closes below the 50-session average. It sizes each buy as the largest whole-share order that fits the order cap, position cap and cash reserve after estimated charges (`backend/app/strategy.py`). Its fixed confidence of 0.70 only satisfies the schema; it is not a calibrated probability.
+
+`backend/app/replay.py` replays exactly that policy day by day over daily closes, with the automatic exit rules, the re-entry cooldown, the same sizing and the same cost model. Run it from the Analytics page (strategy **Agent rules**, using your saved settings), or sweep exit settings over a saved candle file with `scripts/replay_sweep.py`. The replay does not run the AI model, because a model asked about past dates already knows what happened next. Results on real INFY history are in [`audit/AGENT_REPLAY_INFY.md`](../audit/AGENT_REPLAY_INFY.md).
+
+The **re-entry cooldown** (`reentry_cooldown_days`, default 5) is a risk check that blocks buying a symbol within that many days of selling it. Without it, a holding-period or stop-loss exit can be bought straight back at the next cycle, paying charges twice for nothing.
+
 ### Benchmark
 
 At the end of every cycle the closing portfolio snapshot also records the price of each configured symbol. The benchmark is an equal-weight buy-and-hold of those symbols, from the first cycle that recorded prices to the latest one. It is compared with the strategy's portfolio value over the same window. Symbols without a price at either end are left out. The benchmark is before trading charges, while the strategy is after them. The window starts at the end of the first cycle, so charges paid in that cycle are not in the comparison. A Nifty 50 comparison would need index data, which the current Twelve Data plan is unlikely to include.

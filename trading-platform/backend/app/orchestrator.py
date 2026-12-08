@@ -5,7 +5,7 @@ from uuid import uuid4
 from sqlalchemy import select
 
 from . import database as db
-from .agents import DecisionAgent, MockAIProvider, XAIProvider
+from .agents import DecisionAgent, MockAIProvider, RuleBasedProvider, XAIProvider
 from .config import settings
 from .costs import estimate
 from .exits import exit_proposal, exit_trigger
@@ -133,7 +133,9 @@ class Runtime:
                 "portfolio_risk": portfolio_risk,
             }
             provider = self.ai or (
-                XAIProvider() if config.llm_provider == "xai" else MockAIProvider()
+                XAIProvider() if config.llm_provider == "xai"
+                else RuleBasedProvider(config) if config.llm_provider == "rules"
+                else MockAIProvider()
             )
             ai_identity = getattr(provider, "identity", {"provider": "Mock AI", "model": "deterministic"})
             with db.transaction() as session:

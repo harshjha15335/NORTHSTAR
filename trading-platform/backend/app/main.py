@@ -16,8 +16,16 @@ from .market_data import ProviderAccessError, ProviderError
 from .orchestrator import runtime
 from .performance import agent_performance, universe_benchmark
 from .quant import QuantEngine, metrics
+from .replay import replay
 from .scheduler import configure, scheduler
-from .schemas import AgentControlRequest, KillSwitchRequest, SettingsUpdate, StrictModel, now
+from .schemas import (
+    AgentControlRequest,
+    KillSwitchRequest,
+    SettingsUpdate,
+    StrategyConfig,
+    StrictModel,
+    now,
+)
 from .services import audit, record, rows
 from .universe import SUPPORTED
 
@@ -328,6 +336,26 @@ def dashboard():
         }
 
 
+def agent_replay(prices, dates, data_mode, source):
+    """Replay the rule-based agent with the saved strategy settings (exits, costs, sizing)."""
+    config = StrategyConfig.model_validate(get_settings())
+    result = replay(prices, config, dates)
+    return {
+        **result,
+        "strategy": "agent_rules",
+        "benchmark_return": result["buy_and_hold_return"],
+        "data_mode": data_mode,
+        "mock": data_mode == "mock",
+        "source": source,
+        "weaknesses": [
+            "Replays the rule-based policy, not the AI model",
+            "Fills at each session's close; no intraday stops or gaps",
+            f"Average exposure {Decimal(result['average_exposure']) * 100:.1f}% of capital; compare returns with that in mind",
+            "Charge rates are approximations",
+        ],
+    }
+
+
 class BacktestRequest(StrictModel):
     symbol: str = "ITC"
     strategy: str = "sma_20_50"
@@ -338,12 +366,13 @@ class BacktestRequest(StrictModel):
 
 @app.post("/api/backtests/run", responses={400: {"description": "Invalid strategy, symbol, date range, or price history"}, 503: {"description": "Historical provider unavailable"}})
 def backtest(request: BacktestRequest):
-    if request.strategy != "sma_20_50" or request.symbol not in get_settings()["universe"]:
+    if request.strategy not in ("sma_20_50", "agent_rules") or request.symbol not in get_settings()["universe"]:
         raise HTTPException(400, "Unsupported strategy or symbol")
     days = (request.end_date - request.start_date).days
     if days < 90 or days > 3650:
         raise HTTPException(400, "Use a historical period between 90 and 3650 days")
     effective_period = None
+    dates = None
     data_mode = "user_supplied" if request.prices is not None else settings.data_mode
     source = "USER_SUPPLIED" if request.prices is not None else "MOCK synthetic daily closes"
     if request.prices is not None:
@@ -359,13 +388,17 @@ def backtest(request: BacktestRequest):
             if request.start_date <= datetime.fromisoformat(row["timestamp"]).astimezone(ZoneInfo("Asia/Kolkata")).date() <= request.end_date
         ]
         prices = [row["close"] for row in selected]
+        dates = [row["timestamp"] for row in selected]
         source = selected[-1]["source"] if selected else "Provider historical candles"
         if selected:
             effective_period = {"first_candle": selected[0]["timestamp"], "last_candle": selected[-1]["timestamp"], "observations": len(selected)}
     else:
         prices = runtime.market.history(request.symbol, max(60, int(days * 5 / 7)))
     try:
-        result = QuantEngine().backtest(prices, data_mode=data_mode, source=source)
+        if request.strategy == "agent_rules":
+            result = agent_replay(prices, dates, data_mode, source)
+        else:
+            result = QuantEngine().backtest(prices, data_mode=data_mode, source=source)
     except ValueError as error:
         raise HTTPException(400, str(error)) from error
     return {

@@ -136,6 +136,7 @@ export interface Settings {
   take_profit_percentage?: Money | null
   trailing_stop_percentage?: Money | null
   max_holding_days?: number | null
+  reentry_cooldown_days?: number | null
   trading_hours_only?: boolean
   simulate_costs?: boolean
   brokerage_per_order?: Money
@@ -220,7 +221,7 @@ export const api = {
   updateSettings: (settings: Settings & { confirm: boolean }) => request<Settings>('/settings', { method: 'PUT', body: JSON.stringify(settings) }),
   runCycle: () => request<Record<string, unknown>>('/cycles/run', { method: 'POST' }),
   analyzeSymbol: (symbol: string) => request<ResearchBundle>(`/research/${encodeURIComponent(symbol)}/analyze`, { method: 'POST' }),
-  runBacktest: (input: { symbol: string; strategy: 'sma_20_50'; start_date: string; end_date: string }) => request<Record<string, unknown>>('/backtests/run', { method: 'POST', body: JSON.stringify(input) }),
+  runBacktest: (input: { symbol: string; strategy: 'sma_20_50' | 'agent_rules'; start_date: string; end_date: string }) => request<Record<string, unknown>>('/backtests/run', { method: 'POST', body: JSON.stringify(input) }),
   killSwitch: (enabled: boolean) => request<{ enabled: boolean }>('/kill-switch', { method: 'POST', body: JSON.stringify({ enabled }) }),
   approve: (id: string) => request<Record<string, unknown>>(`/proposals/${encodeURIComponent(id)}/approve`, { method: 'POST' }),
   reject: (id: string) => request<Record<string, unknown>>(`/proposals/${encodeURIComponent(id)}/reject`, { method: 'POST' }),

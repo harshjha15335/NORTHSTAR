@@ -109,6 +109,14 @@ class RiskEngine:
             not buy or cash_after >= capital * config.minimum_cash_reserve_percentage,
             "Retain configured cash reserve",
         )
+        last_sell = context.get("last_sell", {}).get(proposal.symbol)
+        cooldown = config.reentry_cooldown_days
+        check(
+            "reentry_cooldown",
+            not buy or cooldown is None or last_sell is None
+            or (now() - last_sell).total_seconds() >= cooldown * 86400,
+            f"No buy within {cooldown} days of selling the same symbol" if cooldown else "Re-entry cooldown disabled",
+        )
         check(
             "max_positions",
             not buy or held > 0 or len(context["positions"]) < config.max_open_positions,

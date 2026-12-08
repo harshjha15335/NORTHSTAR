@@ -37,6 +37,8 @@ class StrategyConfig(StrictModel):
     take_profit_percentage: Decimal | None = Field(default=Decimal(".10"), gt=0, le=5)
     trailing_stop_percentage: Decimal | None = Field(default=None, gt=0, le=Decimal(".5"))
     max_holding_days: int | None = Field(default=30, ge=1, le=3650)
+    # Days after any sell of a symbol before it may be bought again; prevents sell-then-rebuy churn.
+    reentry_cooldown_days: int | None = Field(default=5, ge=1, le=365)
     # Paper-fill realism: statutory delivery charges (app/costs.py), brokerage and slippage.
     simulate_costs: bool = True
     brokerage_per_order: Decimal = Field(default=Decimal(0), ge=0, le=1000)
@@ -45,7 +47,7 @@ class StrategyConfig(StrictModel):
     trading_hours_only: bool = True
     scheduler_enabled: bool = False
     scheduler_interval_minutes: int = Field(default=15, ge=1, le=1440)
-    llm_provider: Literal["mock", "xai"] = "mock"
+    llm_provider: Literal["mock", "rules", "xai"] = "mock"
     market_data_provider: Literal["mock", "live"] = "mock"
     broker_provider: Literal["paper"] = "paper"
 

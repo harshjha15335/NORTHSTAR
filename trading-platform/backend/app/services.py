@@ -96,6 +96,11 @@ class ExecutionService:
             and o.timestamp.replace(tzinfo=UTC).astimezone(ZoneInfo("Asia/Kolkata")).date() == today
             for o in orders
         )
+        last_sell = {}
+        for order in orders:
+            if order.status == "FILLED" and order.data.get("action") == "SELL":
+                symbol, at = order.data.get("symbol"), order.timestamp.replace(tzinfo=UTC)
+                last_sell[symbol] = max(at, last_sell.get(symbol, at))
         account = self._broker.get_account()
         deployed = Decimal(portfolio["capital_deployed"])
         return {
@@ -117,6 +122,7 @@ class ExecutionService:
             < Decimal(".01")
             and strategy.cash >= 0,
             "orders": orders,
+            "last_sell": last_sell,
             "executing": executing,
         }
 

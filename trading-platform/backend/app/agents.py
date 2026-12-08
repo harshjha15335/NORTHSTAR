@@ -70,6 +70,61 @@ class MockAIProvider(LLMProvider):
         )
 
 
+class RuleBasedProvider(LLMProvider):
+    """Deterministic trend policy (app/strategy.py); no model call, no API key.
+
+    It sizes orders with the same limits the risk engine enforces, so its proposals
+    are the ones the replay in app/replay.py simulates.
+    """
+
+    identity = {"provider": "Rule-based trend policy", "model": "sma20/sma50 trend filter"}
+
+    def __init__(self, config):
+        self.config = config
+
+    def propose(self, evidence):
+        from .strategy import buy_quantity, trend_signal
+
+        symbol = evidence["symbol"]
+        price = Decimal(str(evidence["quote"]["price"]))
+        averages = evidence["technical"]["moving_averages"]
+        momentum = evidence["technical"]["momentum"]["return_20_sessions"]
+        sma_20, sma_50 = float(averages["sma_20"]), float(averages["sma_50"])
+        signal = trend_signal(sma_20, sma_50, float(price), float(momentum))
+        held = next((int(p["quantity"]) for p in evidence["positions"] if p["symbol"] == symbol), 0)
+        cash = Decimal(str(evidence["portfolio"]["available_cash"]))
+        facts = f"FACT: price {price}, SMA20 {sma_20:.2f}, SMA50 {sma_50:.2f}, 20-session return {float(momentum):.2%}."
+        if held and signal == "EXIT":
+            action, quantity = "SELL", held
+            thesis = "Trend exit: price closed below the 50-session average."
+        elif not held and signal == "ENTER":
+            quantity = buy_quantity(price, self.config, cash)
+            action = "BUY" if quantity else "NO_ACTION"
+            thesis = ("Trend entry: SMA20 above SMA50, price above SMA50 and positive 20-session momentum."
+                      if quantity else "Trend entry signal, but no whole share fits the order, position and cash limits.")
+        else:
+            action, quantity = ("HOLD" if held else "NO_ACTION"), 0
+            thesis = "No rule triggered; keep the current position." if held else "No entry signal."
+        return TradeProposal(
+            cycle_id=evidence["cycle_id"], symbol=symbol, action=action,
+            # A fixed rule has no calibrated confidence; this only satisfies the schema gate.
+            confidence=Decimal(".70"), current_price=price, proposed_quantity=quantity,
+            estimated_order_value=price * quantity, maximum_entry_price=price * Decimal("1.01"),
+            thesis=thesis, why_now=facts,
+            fundamental_view="Not used by the rule-based policy",
+            technical_view=f"Daily trend {evidence['technical']['daily_trend']}. {facts}",
+            news_view="Not used by the rule-based policy",
+            quant_view=f"Signal {signal}",
+            portfolio_context=f"Held {held} shares; available cash {cash}",
+            bull_case="Trend continues", base_case="Range-bound", bear_case="Trend reverses below SMA50",
+            supporting_factors=[facts], major_risks=["Trend filters lag turning points", "Whipsaws cost charges"],
+            entry_conditions=["Every deterministic risk check passes"],
+            invalidation_conditions=["Close below the 50-session average", "Configured exit rules"],
+            expected_holding_period="Until a trend exit or an exit rule triggers",
+            source_ids=[f"market-{symbol}"],
+        )
+
+
 class XAIProvider(LLMProvider):
     # Official reference: https://docs.x.ai/developers/model-capabilities/text/structured-outputs
     # https://docs.x.ai/developers/rest-api-reference/inference/chat-completions
