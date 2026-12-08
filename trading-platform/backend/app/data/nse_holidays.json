@@ -1,0 +1,14 @@
+{
+  "_comment": "NSE cash-market trading holidays (weekdays only). INCOMPLETE: the 2026 list below holds only the dates confirmed while writing this file. Complete it from the official NSE circulars (NSE/CMTR/71775 of 12 Dec 2025 and NSE/CMTR/72260 of 12 Jan 2026) or https://www.nseindia.com/resources/exchange-communication-holidays, and add each new year when NSE publishes it. A missing date is safe: the live quote reports the session closed and orders are blocked; the scheduler only wastes provider credits that day.",
+  "holidays": {
+    "2026-01-15": "Municipal Corporation Election in Maharashtra",
+    "2026-01-26": "Republic Day",
+    "2026-03-03": "Holi",
+    "2026-04-03": "Good Friday",
+    "2026-05-01": "Maharashtra Day",
+    "2026-06-26": "Muharram",
+    "2026-10-20": "Dussehra",
+    "2026-11-10": "Diwali-Balipratipada",
+    "2026-12-25": "Christmas"
+  }
+}

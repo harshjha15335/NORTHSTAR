@@ -203,7 +203,7 @@ In PAPER mode the agent runs without supervision: it buys through the research a
 
 The peak price and open time are stored on each position (migration `0002`). Positions opened before that migration have no open time, so the holding-period rule does not apply to them until they are re-entered. A triggered exit creates a `SELL` proposal with an `EXIT_TRIGGERED` audit event and then passes every risk check. In APPROVAL mode it waits for approval like any other proposal. Because a sell can only reduce an owned position, sells are exempt from the daily-loss, drawdown and daily-trade-count limits; those limits still block buys. The kill switch, data freshness and market-session checks still block sells.
 
-With `trading_hours_only` (default on) and `DATA_MODE=live`, scheduled cycles are skipped outside NSE cash-market hours (09:15–15:30 IST, Monday–Friday). Exchange holidays are not modelled; on a holiday the provider reports the session closed and the market-session check blocks orders. The weekday "pre-market" and "end-of-day" jobs run at 09:20 and 15:25 IST so they fall inside the session.
+With `trading_hours_only` (default on) and `DATA_MODE=live`, scheduled cycles are skipped outside NSE cash-market hours (09:15–15:30 IST, Monday–Friday) and on the trading holidays listed in `backend/app/data/nse_holidays.json`. **That file is incomplete**: it holds only the 2026 dates confirmed while writing it. Complete it from the official NSE holiday circulars and add each new year when NSE publishes it. A missing holiday is safe: the provider reports the session closed and the market-session check blocks orders, so the only cost is the provider credits that cycle uses. The weekday "pre-market" and "end-of-day" jobs run at 09:20 and 15:25 IST so they fall inside the session.
 
 ## Agent controls
 
@@ -296,6 +296,10 @@ Small orders are expensive. One ITC share at ₹420 costs about ₹17 (4.1%) to 
 ### Agent performance
 
 The Analytics page and `GET /api/dashboard` (`analytics.performance`) report total charges paid, filled orders, closed trades with their exit reason (each automatic rule or `AI_DECISION`), wins, losses and realized P&L per reason, the agent's decision counts, proposal outcomes and the most common risk checks that blocked orders.
+
+### Benchmark
+
+At the end of every cycle the closing portfolio snapshot also records the price of each configured symbol. The benchmark is an equal-weight buy-and-hold of those symbols, from the first cycle that recorded prices to the latest one. It is compared with the strategy's portfolio value over the same window. Symbols without a price at either end are left out. The benchmark is before trading charges, while the strategy is after them. The window starts at the end of the first cycle, so charges paid in that cycle are not in the comparison. A Nifty 50 comparison would need index data, which the current Twelve Data plan is unlikely to include.
 
 ### Supported symbols
 
@@ -486,7 +490,7 @@ Before any real deployment, add reviewed broker authentication, exchange calenda
 - The paper fill simulator has immediate full fills; partial fills, order-book depth and intraday price impact are not modelled. Charge rates are approximations hard-coded in `backend/app/costs.py`.
 - TATAMOTORS: Tata Motors has been reorganised through a demerger; check that the symbol still resolves with your data provider before relying on it.
 - The backtest uses synthetic histories unless the API receives user-supplied closes; supplied provenance is not independently verified.
-- Benchmark performance is shown only when corresponding observations exist.
+- The benchmark is an equal-weight buy-and-hold of the configured symbols, not the Nifty 50 index.
 - Correlation, interest-rate and recession scenarios are left unavailable where the data cannot support honest precision.
 - There is no login or multi-user isolation; the service is intended for loopback development.
 - Persistent cycle state fails closed after an unclean shutdown and requires inspected recovery.

@@ -157,8 +157,11 @@ export interface Analytics {
   maximum_drawdown?: Money | null
   benchmark_return?: Money | null
   performance?: AgentPerformance
+  benchmark?: Benchmark | null
   [key: string]: unknown
 }
+
+export interface Benchmark { name: string; symbols: string[]; since: string; until: string; benchmark_return: Money; strategy_return: Money; excess_return: Money; note: string }
 
 export interface ClosedTrade { timestamp: string; symbol: string; quantity: number; exit_price: Money; fees: Money; realized_pnl: Money; reason: string }
 export interface ExitBucket { count: number; wins: number; losses: number; realized_pnl: Money }

@@ -14,7 +14,7 @@ from . import database as db
 from .config import settings
 from .market_data import ProviderAccessError, ProviderError
 from .orchestrator import runtime
-from .performance import agent_performance
+from .performance import agent_performance, universe_benchmark
 from .quant import QuantEngine, metrics
 from .scheduler import configure, scheduler
 from .schemas import AgentControlRequest, KillSwitchRequest, SettingsUpdate, StrictModel, now
@@ -295,6 +295,7 @@ def dashboard():
             float(s.get("total_portfolio_value") or s.get("portfolio_value") or 0)
             for s in snapshots
         ] + [float(portfolio.get("total_portfolio_value") or 0)]
+        benchmark = universe_benchmark(snapshots)
         analytics = {
             **metrics(returns, equity),
             "starting_capital": portfolio["initial_capital"],
@@ -305,7 +306,8 @@ def dashboard():
             "realized_pnl": portfolio["realized_pnl"],
             "unrealized_pnl": portfolio["unrealized_pnl"],
             "trade_count": sum(o["status"] == "FILLED" for o in orders),
-            "benchmark_return": None,
+            "benchmark_return": benchmark["benchmark_return"] if benchmark else None,
+            "benchmark": benchmark,
             "performance": agent_performance(session),
         }
         return {

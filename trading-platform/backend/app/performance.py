@@ -55,3 +55,31 @@ def agent_performance(session):
         "proposal_outcomes": dict(Counter(p.status for p in proposals.values() if p.status != "ANALYSIS_ONLY")),
         "top_risk_blocks": [{"check": name, "count": count} for name, count in blocked.most_common(5)],
     }
+
+
+def universe_benchmark(snapshots):
+    """Equal-weight buy-and-hold of the configured symbols versus the strategy, over the same window.
+
+    `snapshots` are portfolio snapshot dicts, oldest first. Only snapshots taken at the end of a
+    cycle carry benchmark prices; symbols missing from either end are left out.
+    """
+    marked = [s for s in snapshots if s.get("benchmark_prices") and not s.get("archived_allocation")]
+    if len(marked) < 2:
+        return None
+    first, last = marked[0], marked[-1]
+    symbols = sorted(set(first["benchmark_prices"]) & set(last["benchmark_prices"]))
+    if not symbols:
+        return None
+    ratios = [Decimal(last["benchmark_prices"][s]) / Decimal(first["benchmark_prices"][s]) for s in symbols]
+    benchmark = sum(ratios, Decimal(0)) / len(ratios) - 1
+    strategy = Decimal(last["total_portfolio_value"]) / Decimal(first["total_portfolio_value"]) - 1
+    return {
+        "name": "Equal-weight buy-and-hold of the configured symbols",
+        "symbols": symbols,
+        "since": first["timestamp"],
+        "until": last["timestamp"],
+        "benchmark_return": str(benchmark),
+        "strategy_return": str(strategy),
+        "excess_return": str(strategy - benchmark),
+        "note": "Benchmark is before trading charges; the strategy is after them.",
+    }

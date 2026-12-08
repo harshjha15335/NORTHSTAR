@@ -182,3 +182,15 @@ def test_scheduler_skips_only_live_cycles_outside_hours():
     assert should_skip(StrategyConfig(), "live", closed)
     assert not should_skip(StrategyConfig(), "mock", closed)
     assert not should_skip(StrategyConfig(trading_hours_only=False), "live", closed)
+
+
+def test_listed_nse_holidays_are_closed_and_are_weekdays():
+    from app.market_hours import nse_holidays
+
+    holidays = nse_holidays()
+    assert holidays, "holiday file failed to load"
+    assert all(day.weekday() < 5 for day in holidays), "a listed holiday falls on a weekend; check the date"
+    republic_day = datetime(2026, 1, 26, 11, 0, tzinfo=IST)  # Monday
+    assert not nse_session_open(republic_day)
+    assert nse_session_open(datetime(2026, 1, 27, 11, 0, tzinfo=IST))
+    assert should_skip(StrategyConfig(), "live", republic_day)

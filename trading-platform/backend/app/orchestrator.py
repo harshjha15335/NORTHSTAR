@@ -193,6 +193,16 @@ class Runtime:
                 audit(session, event, f"Analysis failed closed ({type(error).__name__})", cycle_id, symbol=symbol)
             raise
 
+    def benchmark_prices(self, universe):
+        """Current price of each universe symbol, for the buy-and-hold benchmark; unavailable ones are omitted."""
+        prices = {}
+        for symbol in universe:
+            try:
+                prices[symbol] = str(self.market.quote(symbol).price)
+            except Exception:
+                continue
+        return prices
+
     def review_positions(self, cycle_id):
         """Apply deterministic exit rules to every open position before new research."""
         outcomes = []
@@ -328,6 +338,7 @@ class Runtime:
         except Exception as error:
             failure = str(error) or type(error).__name__
         finally:
+            prices = self.benchmark_prices(config.universe)
             with db.transaction() as session:
                 strategy = session.get(db.StrategyConfig, 1)
                 strategy.cycle_active = 0
@@ -339,7 +350,7 @@ class Runtime:
                 }
                 try:
                     portfolio, _ = self.execution.ledger.portfolio(session, self.market)
-                    record(session, db.PortfolioSnapshot, portfolio)
+                    record(session, db.PortfolioSnapshot, {**portfolio, "benchmark_prices": prices})
                 except Exception:
                     failure = failure or "MarketDataUnavailable"
                     cycle.data = {**cycle.data, "status": "FAILED", "error": failure}

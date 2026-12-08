@@ -113,3 +113,38 @@ def test_agent_performance_groups_exits_and_counts_fees(isolated_db, monkeypatch
     # 0.49 buy charges plus sell charges at 398.80 after slippage
     assert Decimal(report["total_fees"]) == Decimal("0.49") + estimate("SELL", Decimal("399"), 1, StrategyConfig()).fees
     assert report["decisions"] == {"BUY": 1}
+
+
+def test_universe_benchmark_compares_equal_weight_hold_with_strategy():
+    from app.performance import universe_benchmark
+
+    snapshots = [
+        {"timestamp": "t0", "total_portfolio_value": "5000"},  # cycle-start snapshot: no prices
+        {"timestamp": "t1", "total_portfolio_value": "5000", "benchmark_prices": {"ITC": "100", "INFY": "200", "TCS": "50"}},
+        {"timestamp": "t2", "total_portfolio_value": "5100", "benchmark_prices": {"ITC": "110", "INFY": "180"}},
+    ]
+    result = universe_benchmark(snapshots)
+    assert result["symbols"] == ["INFY", "ITC"]  # TCS missing at the end is left out
+    # (1.10 + 0.90) / 2 - 1 = 0; strategy +2%
+    assert Decimal(result["benchmark_return"]) == 0
+    assert Decimal(result["strategy_return"]) == Decimal(".02")
+    assert Decimal(result["excess_return"]) == Decimal(".02")
+    assert universe_benchmark(snapshots[:2]) is None
+
+
+def test_cycles_record_benchmark_prices(isolated_db, monkeypatch):  # noqa: F811
+    from test_autonomous_exits import run_cycle
+
+    from app.performance import universe_benchmark
+    from app.services import rows
+
+    market = MutableMarket("100")
+    run_cycle(monkeypatch, market)
+    market.price = Decimal("105")
+    run_cycle(monkeypatch, market)
+    with db.Session() as session:
+        snapshots = list(reversed(rows(session, db.PortfolioSnapshot, None)))
+    result = universe_benchmark(snapshots)
+    assert result["symbols"] == sorted(StrategyConfig().universe)
+    assert Decimal(result["benchmark_return"]) == Decimal(".05")
+    assert Decimal(result["strategy_return"]) == 0  # all cash, no trades
