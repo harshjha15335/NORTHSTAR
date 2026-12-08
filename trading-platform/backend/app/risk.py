@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from .costs import estimate
 from .schemas import RiskCheck, RiskEvaluation, now
 
 MAXIMUM_PROPOSAL_AGE_SECONDS = 15 * 60
@@ -24,6 +25,9 @@ class RiskEngine:
         cash = context["cash"]
         held = context["positions"].get(proposal.symbol, 0)
         buy = proposal.action == "BUY"
+        # Charges and slippage are estimated with the same model the paper broker uses.
+        fill = estimate(proposal.action, price, quantity, config) if price.is_finite() and price > 0 else None
+        cash_after = cash + fill.cash_change(proposal.action) if fill else Decimal("-Infinity")
         age = (now() - observation.market_timestamp).total_seconds()
         proposal_age = (
             (now() - proposal.timestamp).total_seconds()
@@ -82,8 +86,8 @@ class RiskEngine:
         )
         check(
             "sufficient_cash",
-            not buy or cash >= value,
-            "Order value is recomputed from trusted price",
+            cash_after >= 0,
+            "Cash covers trusted order value plus estimated charges; a sell must cover its own charges",
         )
         check(
             "strategy_capital",
@@ -102,7 +106,7 @@ class RiskEngine:
         )
         check(
             "cash_reserve",
-            not buy or cash - value >= capital * config.minimum_cash_reserve_percentage,
+            not buy or cash_after >= capital * config.minimum_cash_reserve_percentage,
             "Retain configured cash reserve",
         )
         check(

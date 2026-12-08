@@ -139,7 +139,7 @@ test('click and exercise every interactive UI element across all screens', async
   await tataChip.click();
 
   // Scheduled monitoring toggle
-  const scheduleToggle = page.locator('.toggle-row');
+  const scheduleToggle = page.locator('label.toggle-row', { hasText: 'Scheduled monitoring' });
   await scheduleToggle.click();
   await scheduleToggle.click();
 

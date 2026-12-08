@@ -5,6 +5,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
+from .universe import DEFAULT_UNIVERSE, SUPPORTED
+
 
 def now() -> datetime:
     return datetime.now(UTC)
@@ -18,7 +20,7 @@ class StrategyConfig(StrictModel):
     mode: Literal["PAPER", "APPROVAL", "AUTONOMOUS"] = "PAPER"
     strategy_capital: Decimal = Field(default=Decimal(5000), gt=0, le=100000000)
     universe: list[str] = Field(
-        default_factory=lambda: ["ITC", "TATAMOTORS", "HDFCLIFE", "INFY", "RELIANCE"]
+        default_factory=lambda: list(DEFAULT_UNIVERSE)
     )
     max_position_percentage: Decimal = Field(default=Decimal(".20"), gt=0, le=1)
     max_single_order_percentage: Decimal = Field(default=Decimal(".10"), gt=0, le=1)
@@ -35,6 +37,10 @@ class StrategyConfig(StrictModel):
     take_profit_percentage: Decimal | None = Field(default=Decimal(".10"), gt=0, le=5)
     trailing_stop_percentage: Decimal | None = Field(default=None, gt=0, le=Decimal(".5"))
     max_holding_days: int | None = Field(default=30, ge=1, le=3650)
+    # Paper-fill realism: statutory delivery charges (app/costs.py), brokerage and slippage.
+    simulate_costs: bool = True
+    brokerage_per_order: Decimal = Field(default=Decimal(0), ge=0, le=1000)
+    slippage_bps: int = Field(default=5, ge=0, le=500)
     # With live data, scheduled cycles run only during NSE cash-market hours.
     trading_hours_only: bool = True
     scheduler_enabled: bool = False
@@ -46,8 +52,7 @@ class StrategyConfig(StrictModel):
     @field_validator("universe")
     @classmethod
     def valid_universe(cls, value):
-        allowed = {"ITC", "TATAMOTORS", "HDFCLIFE", "INFY", "RELIANCE"}
-        if not value or len(set(value)) != len(value) or not set(value) <= allowed:
+        if not value or len(set(value)) != len(value) or not set(value) <= SUPPORTED.keys():
             raise ValueError("Choose unique symbols from the supported NSE cash equity universe")
         return value
 

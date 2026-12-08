@@ -12,7 +12,7 @@ The current build includes:
 - A FastAPI application with OpenAPI documentation and validated request models.
 - SQLite persistence through SQLAlchemy, with an Alembic initial migration.
 - An isolated ₹5,000 strategy ledger using `Decimal` monetary arithmetic.
-- A configurable NSE cash-equity allowlist: ITC, TATAMOTORS, HDFCLIFE, INFY and RELIANCE.
+- A configurable NSE cash-equity allowlist of 18 large-cap symbols, defined once in `backend/app/universe.py`; the default universe is ITC, TATAMOTORS, HDFCLIFE, INFY and RELIANCE.
 - Selectable mock or live read-only market and research providers, with timestamps, provenance, delay metadata and TTL caches.
 - A ranked market scanner constrained to the configured universe.
 - Validated fundamental, technical and news research records.
@@ -37,13 +37,13 @@ The current build includes:
 | Capability | Status |
 | --- | --- |
 | Offline mock research | Working |
-| Paper trading | Working |
+| Paper trading | Working, including automatic exits and simulated Indian delivery charges and slippage |
 | Persistent strategy ledger | Working |
 | Deterministic risk authorization | Working |
 | Scheduled cycles | Working |
 | Manual approval workflow | Implemented and rechecks state before execution |
-| xAI decision provider | Hardened structured-output adapter; requires a user-supplied API key and has not been exercised with a paid account |
-| Real market/news providers | Implemented through Twelve Data and NewsAPI; credentials required and paid-account calls were not exercised here |
+| External AI decision provider | OpenAI-compatible structured-output adapter (`xai_*` settings). Verified in Phase 3B against Google Gemini (`gemini-3.5-flash-lite`); not yet tested with an xAI account |
+| Real market/news providers | Twelve Data and NewsAPI verified in Phase 3B for INFY; the current Twelve Data plan does not cover the other four default symbols |
 | Zerodha/Upstox live orders | Interfaces only; execution intentionally disabled |
 | Real autonomous trading | Disabled |
 | PostgreSQL | Persistence design is portable; deployment has not been tested |
@@ -281,11 +281,25 @@ All required checks must return PASS. ERROR and uncertainty reject execution. An
 
 ## Paper broker and accounting
 
-The paper broker accepts only an `ApprovedOrder` created with the execution service's private authorization object. Direct model output cannot call it. The initial fill simulator uses an immediate trusted quote with whole shares and zero simulated fees/slippage; unsupported fill shapes and unexpected costs are retained as UNKNOWN rather than applied to the ledger.
+The paper broker accepts only an `ApprovedOrder` created with the execution service's private authorization object. Direct model output cannot call it. The fill simulator fills whole shares immediately at the trusted quote adjusted for slippage, and charges the costs in `backend/app/costs.py`. The execution service recomputes the expected fill independently; any fill whose price, fees or slippage differ, or whose shape is unsupported, is retained as UNKNOWN rather than applied to the ledger.
 
-For buys, strategy cash decreases and the position's weighted average cost is updated. For sells, cash increases and realized P&L is recorded. Unrealized P&L and market value are recomputed from current observations. Allocation changes are allowed only before the first order; old snapshots are archived so a funding change is not shown as investment performance.
+For buys, strategy cash decreases by value plus charges, and the charges are included in the position's weighted average cost, so exit rules and break-even account for them. For sells, cash increases by value less charges, and realized P&L is net of both sides' charges. Unrealized P&L and market value are recomputed from current observations. Allocation changes are allowed only before the first order; old snapshots are archived so a funding change is not shown as investment performance.
 
 Before broker invocation, an order intent and idempotency key are created. In this paper-only implementation, broker simulation and ledger mutation share a database transaction. A future external broker must commit intent before network submission and add reconciliation; the paper transaction design must not be copied unchanged into a live adapter.
+
+### Simulated trading costs
+
+With `simulate_costs` on (default), every paper fill pays approximate NSE delivery charges: STT 0.1% on both sides, NSE transaction charge 0.00297%, SEBI fee 0.0001%, stamp duty 0.015% on buys, a ₹13.50 depository charge per sell, 18% GST on brokerage, exchange, SEBI and depository charges, plus `brokerage_per_order` (default ₹0) and `slippage_bps` (default 5 bps against you). Rates change and vary by broker; confirm them with your broker's current charge sheet. The risk engine checks cash against the order value plus estimated charges, and the decision model receives the estimated round-trip cost of one share.
+
+Small orders are expensive. One ITC share at ₹420 costs about ₹17 (4.1%) to buy and sell, mostly the depository charge. With the default ₹5,000 capital and ₹500 order cap, a trade must gain more than that to break even.
+
+### Agent performance
+
+The Analytics page and `GET /api/dashboard` (`analytics.performance`) report total charges paid, filled orders, closed trades with their exit reason (each automatic rule or `AI_DECISION`), wins, losses and realized P&L per reason, the agent's decision counts, proposal outcomes and the most common risk checks that blocked orders.
+
+### Supported symbols
+
+`backend/app/universe.py` is the only list of supported symbols. Each entry has a company name, sector, a MOCK price for mock mode and the phrases that mark a news story as directly about the company (matched as whole words). Settings, mock data and news relevance all read from it. Adding a stock there makes it selectable in Settings. With live data, each extra symbol costs provider credits every cycle, and your Twelve Data plan must cover it.
 
 ## Research and quantitative analysis
 
@@ -469,7 +483,8 @@ Before any real deployment, add reviewed broker authentication, exchange calenda
 
 - Market prices, histories, company facts and news are synthetic in the default application.
 - Mock sessions may be marked open outside actual NSE hours.
-- The paper fill simulator currently has immediate full fills and no charges.
+- The paper fill simulator has immediate full fills; partial fills, order-book depth and intraday price impact are not modelled. Charge rates are approximations hard-coded in `backend/app/costs.py`.
+- TATAMOTORS: Tata Motors has been reorganised through a demerger; check that the symbol still resolves with your data provider before relying on it.
 - The backtest uses synthetic histories unless the API receives user-supplied closes; supplied provenance is not independently verified.
 - Benchmark performance is shown only when corresponding observations exist.
 - Correlation, interest-rate and recession scenarios are left unavailable where the data cannot support honest precision.

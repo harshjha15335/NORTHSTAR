@@ -1,4 +1,5 @@
 from datetime import UTC, datetime
+from decimal import Decimal
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -6,6 +7,7 @@ from sqlalchemy import select
 from . import database as db
 from .agents import DecisionAgent, MockAIProvider, XAIProvider
 from .config import settings
+from .costs import estimate
 from .exits import exit_proposal, exit_trigger
 from .market_data import MarketScanner, market_provider
 from .quant import QuantEngine
@@ -18,6 +20,20 @@ from .research import (
 )
 from .schemas import StrategyConfig, now
 from .services import ExecutionService, audit, record
+
+
+def round_trip_costs(price, config):
+    """Estimated paper charges for buying then selling one share now, for the decision model."""
+    buy = estimate("BUY", price, 1, config)
+    sell = estimate("SELL", price, 1, config)
+    total = -buy.cash_change("BUY") - sell.cash_change("SELL")
+    return {
+        "per_share_buy_price": str(buy.price), "per_share_sell_price": str(sell.price),
+        "one_share_round_trip_cost": str(total),
+        "one_share_round_trip_cost_percent": str((total / price * 100).quantize(Decimal("0.01"))),
+        "note": "The sell depository charge is per order, so its share of cost falls as quantity rises. "
+                "A trade must be expected to gain more than these costs.",
+    }
 
 
 class Runtime:
@@ -106,6 +122,7 @@ class Runtime:
                 },
                 "source_ids": source_ids,
                 "sources": sources,
+                "trading_costs": round_trip_costs(quote.price, config),
                 "held": any(p["symbol"] == symbol for p in positions),
                 "positions": positions,
                 "portfolio": portfolio,

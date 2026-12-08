@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.orm import sessionmaker
-from test_independent_safety import MutableMarket, save_proposal
+from test_independent_safety import MutableMarket, save_proposal, zero_costs
 
 from app import database as db
 from app import orchestrator
@@ -101,6 +101,7 @@ def run_cycle(monkeypatch, market):
 
 
 def test_cycle_stop_loss_sells_whole_position_and_records_loss(isolated_db, monkeypatch):
+    zero_costs()
     market = MutableMarket("420.25")
     service = ExecutionService(market)
     assert service.execute(save_proposal(proposed_quantity=1))["status"] == "FILLED"

@@ -137,6 +137,9 @@ export interface Settings {
   trailing_stop_percentage?: Money | null
   max_holding_days?: number | null
   trading_hours_only?: boolean
+  simulate_costs?: boolean
+  brokerage_per_order?: Money
+  slippage_bps?: number
   scheduler_enabled?: boolean
   scheduler_interval_minutes?: number
   llm_provider?: string
@@ -153,7 +156,20 @@ export interface Analytics {
   profit_factor?: Money | null
   maximum_drawdown?: Money | null
   benchmark_return?: Money | null
+  performance?: AgentPerformance
   [key: string]: unknown
+}
+
+export interface ClosedTrade { timestamp: string; symbol: string; quantity: number; exit_price: Money; fees: Money; realized_pnl: Money; reason: string }
+export interface ExitBucket { count: number; wins: number; losses: number; realized_pnl: Money }
+export interface AgentPerformance {
+  total_fees: Money
+  filled_orders: number
+  closed_trades: ClosedTrade[]
+  exits_by_reason: Record<string, ExitBucket>
+  decisions: Record<string, number>
+  proposal_outcomes: Record<string, number>
+  top_risk_blocks: Array<{ check: string; count: number }>
 }
 
 export interface Dashboard {
@@ -167,6 +183,7 @@ export interface Dashboard {
   data_mode: string
   last_refreshed: string
   settings: Settings
+  supported_symbols?: Array<{ symbol: string; name: string; sector: string }>
   analytics: Analytics
 }
 

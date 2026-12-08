@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 from . import database as db
+from .costs import estimate
 from .schemas import TradeProposal
 
 
@@ -11,6 +12,7 @@ class ApprovedOrder:
     proposal: TradeProposal
     price: Decimal
     authorization: object
+    config: object = None  # StrategyConfig; supplies the cost model for simulated fills
 
 
 class Broker(ABC):
@@ -32,11 +34,15 @@ class Broker(ABC):
 
 class FillSimulator:
     def fill(self, order):
+        quantity = order.proposal.proposed_quantity
+        cost = estimate(order.proposal.action, order.price, quantity, order.config)
         return {
-            "price": str(order.price),
-            "quantity": order.proposal.proposed_quantity,
-            "fees": "0",
-            "slippage": "0",
+            "price": str(cost.price),
+            "reference_price": str(order.price),
+            "quantity": quantity,
+            "fees": str(cost.fees),
+            "fee_breakdown": cost.breakdown,
+            "slippage": str(cost.slippage),
             "status": "FILLED",
         }
 

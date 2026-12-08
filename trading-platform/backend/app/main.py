@@ -14,10 +14,12 @@ from . import database as db
 from .config import settings
 from .market_data import ProviderAccessError, ProviderError
 from .orchestrator import runtime
+from .performance import agent_performance
 from .quant import QuantEngine, metrics
 from .scheduler import configure, scheduler
 from .schemas import AgentControlRequest, KillSwitchRequest, SettingsUpdate, StrictModel, now
 from .services import audit, record, rows
+from .universe import SUPPORTED
 
 
 @asynccontextmanager
@@ -304,6 +306,7 @@ def dashboard():
             "unrealized_pnl": portfolio["unrealized_pnl"],
             "trade_count": sum(o["status"] == "FILLED" for o in orders),
             "benchmark_return": None,
+            "performance": agent_performance(session),
         }
         return {
             "portfolio": portfolio,
@@ -315,6 +318,10 @@ def dashboard():
             "data_mode": settings.data_mode.upper(),
             "last_refreshed": now().isoformat(),
             "settings": strategy.config,
+            "supported_symbols": [
+                {"symbol": symbol, "name": company.name, "sector": company.sector}
+                for symbol, company in SUPPORTED.items()
+            ],
             "analytics": analytics,
         }
 

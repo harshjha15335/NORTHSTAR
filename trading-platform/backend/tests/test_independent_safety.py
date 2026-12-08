@@ -147,6 +147,13 @@ def isolated_db(tmp_path, monkeypatch):
     engine.dispose()
 
 
+def zero_costs():
+    """Exact-arithmetic ledger tests run without simulated charges or slippage."""
+    with db.transaction() as session:
+        strategy = session.get(db.StrategyConfig, 1)
+        strategy.config = {**strategy.config, "simulate_costs": False}
+
+
 class MutableMarket:
     def __init__(self, price="420.25"):
         self.price = Decimal(price)
@@ -168,6 +175,7 @@ def save_proposal(**changes):
 
 
 def test_decimal_buy_sell_fills_reconcile_strategy_cash(isolated_db):
+    zero_costs()
     market = MutableMarket("420.25")
     service = ExecutionService(market)
     buy = save_proposal()
@@ -195,6 +203,7 @@ def test_decimal_buy_sell_fills_reconcile_strategy_cash(isolated_db):
 
 
 def test_weighted_cost_and_partial_sale_reconcile_decimal_ledger(isolated_db):
+    zero_costs()
     market = MutableMarket("400.10")
     service = ExecutionService(market)
     first = save_proposal(

@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from . import database as db
 from .brokers import ApprovedOrder, PaperBroker
+from .costs import estimate
 from .portfolio import StrategyCapitalLedger
 from .risk import RiskEngine
 from .schemas import StrategyConfig, TradeProposal, now
@@ -111,8 +112,9 @@ class ExecutionService:
             "broker_healthy": account["healthy"],
             "broker_verified": account["verified"]
             and not any(o.status in ("UNKNOWN", "SUBMITTED", "PENDING") for o in orders),
+            # One paisa absorbs 6-decimal rounding of fee-inclusive average cost.
             "ledger_consistent": abs(strategy.cash + deployed - capital - strategy.realized_pnl)
-            < Decimal(".0001")
+            < Decimal(".01")
             and strategy.cash >= 0,
             "orders": orders,
             "executing": executing,
@@ -188,6 +190,7 @@ class ExecutionService:
                 row.status = "PENDING_APPROVAL"
                 return {"status": row.status, "risk": result.model_dump(mode="json")}
             order_id = str(uuid4())
+            expected = estimate(proposal.action, quote.price, proposal.proposed_quantity, config)
             data = {
                 "proposal_id": proposal_id,
                 "symbol": proposal.symbol,
@@ -195,6 +198,7 @@ class ExecutionService:
                 "quantity": proposal.proposed_quantity,
                 "price": str(quote.price),
                 "value": str(quote.price * proposal.proposed_quantity),
+                "estimated_fees": str(expected.fees),
                 "idempotency_key": proposal_id,
             }
             order = record(
@@ -216,7 +220,7 @@ class ExecutionService:
             )
             try:
                 fill = self._broker.place_order(
-                    ApprovedOrder(proposal, quote.price, self._authorization)
+                    ApprovedOrder(proposal, quote.price, self._authorization, config)
                 )
             except TimeoutError:
                 order.status = "UNKNOWN"
@@ -248,9 +252,9 @@ class ExecutionService:
                     and type(fill.get("quantity")) is int
                     and fill["quantity"] == proposal.proposed_quantity
                     and Decimal(fill["price"]).is_finite()
-                    and Decimal(fill["price"]) == quote.price
-                    and Decimal(fill["fees"]) == 0
-                    and Decimal(fill["slippage"]) == 0
+                    and Decimal(fill["price"]) == expected.price
+                    and Decimal(fill["fees"]) == expected.fees
+                    and Decimal(fill["slippage"]) == expected.slippage
                 )
             except (KeyError, TypeError, ValueError, ArithmeticError):
                 valid_fill = False
@@ -267,13 +271,15 @@ class ExecutionService:
                 return {"status": "UNKNOWN"}
             strategy = session.get(db.StrategyConfig, 1)
             position = session.get(db.Position, proposal.symbol)
-            quantity, price = fill["quantity"], Decimal(fill["price"])
+            quantity, price, fees = fill["quantity"], Decimal(fill["price"]), Decimal(fill["fees"])
             value = price * quantity
             realized = Decimal(0)
             if proposal.action == "BUY":
-                strategy.cash -= value
+                # Buy charges are part of the cost basis, so break-even and exits account for them.
+                cost = value + fees
+                strategy.cash -= cost
                 if position:
-                    position.average_cost = (position.average_cost * position.quantity + value) / (
+                    position.average_cost = (position.average_cost * position.quantity + cost) / (
                         position.quantity + quantity
                     )
                     position.quantity += quantity
@@ -282,7 +288,7 @@ class ExecutionService:
                         db.Position(
                             symbol=proposal.symbol,
                             quantity=quantity,
-                            average_cost=price,
+                            average_cost=cost / quantity,
                             thesis=proposal.thesis,
                             invalidation=proposal.invalidation_conditions,
                             opened_at=now(),
@@ -290,8 +296,8 @@ class ExecutionService:
                         )
                     )
             else:
-                realized = (price - position.average_cost) * quantity
-                strategy.cash += value
+                realized = (price - position.average_cost) * quantity - fees
+                strategy.cash += value - fees
                 strategy.realized_pnl += realized
                 position.quantity -= quantity
                 if position.quantity == 0:

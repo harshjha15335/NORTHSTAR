@@ -7,6 +7,7 @@ import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 from sqlalchemy.orm import sessionmaker
+from test_independent_safety import zero_costs
 
 from app import database as db
 from app import main
@@ -77,6 +78,7 @@ def save(item, status="PROPOSED"):
 
 
 def test_valid_explicit_approval_executes_once_in_paper_broker(isolated_db):
+    zero_costs()
     service = ExecutionService(FixedMarket())
     with db.transaction() as session:
         strategy = session.get(db.StrategyConfig, 1)

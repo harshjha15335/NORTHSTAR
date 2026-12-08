@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import httpx
 import pytest
-from test_independent_safety import save_proposal
+from test_independent_safety import save_proposal, zero_costs
 from test_phase3_execution_guards import isolated_db  # noqa: F401
 
 from app import database as db
@@ -15,6 +15,7 @@ from app.services import ExecutionService
 @pytest.mark.parametrize("new_price,expected", [("423", "FILLED"), ("440", "REJECTED"), (None, "UNAVAILABLE")])
 @pytest.mark.usefixtures("isolated_db")
 def test_paper_approval_fetches_p2_even_with_cached_p1(new_price, expected):
+    zero_costs()
     calls = []
 
     def respond(request):

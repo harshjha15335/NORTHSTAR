@@ -5,7 +5,7 @@ from decimal import Decimal
 
 import pytest
 from sqlalchemy.orm import sessionmaker
-from test_independent_safety import MutableMarket, proposal_fields, save_proposal
+from test_independent_safety import MutableMarket, proposal_fields, save_proposal, zero_costs
 
 from app import database as db
 from app.agents import DecisionAgent
@@ -43,6 +43,7 @@ def test_approval_rejects_expired_or_future_proposal(isolated_db, offset):
 
 
 def test_approval_uses_changed_price_for_paper_fill(isolated_db):
+    zero_costs()
     market = MutableMarket()
     service = ExecutionService(market)
     proposal_id = save_proposal()

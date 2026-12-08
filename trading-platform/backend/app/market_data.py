@@ -10,14 +10,7 @@ import httpx
 
 from .config import settings
 from .schemas import Observation
-
-COMPANIES = {
-    "ITC": ("ITC Limited", "Consumer staples", "420"),
-    "TATAMOTORS": ("Tata Motors", "Automotive", "450"),
-    "HDFCLIFE": ("HDFC Life Insurance", "Insurance", "680"),
-    "INFY": ("Infosys", "Technology", "1550"),
-    "RELIANCE": ("Reliance Industries", "Diversified", "1400"),
-}
+from .universe import COMPANIES  # noqa: F401  (re-exported for existing imports)
 
 
 class MarketDataProvider(ABC):
